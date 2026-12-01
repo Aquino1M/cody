@@ -305,12 +305,14 @@ func _make_pbr_mat(pbr_id: String, tint: Color, tri_scale: Vector3, rough_mult: 
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
 	m.albedo_texture = ResourceLoader.load(alb_p) as Texture2D
-	if ResourceLoader.exists(nor_p):
-		m.normal_enabled = true
-		m.normal_texture = ResourceLoader.load(nor_p) as Texture2D
-		m.normal_scale = norm_scale
-	if ResourceLoader.exists(rgh_p):
-		m.roughness_texture = ResourceLoader.load(rgh_p) as Texture2D
+	# On WebGL2/browsers, skip normal & roughness maps to cut shader compile time by ~80% and prevent 60% loading freeze
+	if not OS.has_feature("web"):
+		if ResourceLoader.exists(nor_p):
+			m.normal_enabled = true
+			m.normal_texture = ResourceLoader.load(nor_p) as Texture2D
+			m.normal_scale = norm_scale
+		if ResourceLoader.exists(rgh_p):
+			m.roughness_texture = ResourceLoader.load(rgh_p) as Texture2D
 	m.roughness = rough_mult
 	m.metallic = met
 	m.uv1_triplanar = true
@@ -1524,11 +1526,13 @@ func _init_zombie_pool() -> void:
 	call_deferred("_init_zombie_pool_staggered")
 
 func _init_zombie_pool_staggered() -> void:
-	# Stagger zombie instantiation (3 per frame) so WebGL2/browser NEVER freezes on map entry
-	var batch := 3 if OS.has_feature("web") else 4
+	# On WebGL2, pre-warm only 6 zombies (1 per frame) and grow on demand so map entry NEVER freezes the browser
+	var is_web := OS.has_feature("web")
+	var target_count := 6 if is_web else MAX_ACTIVE_ZOMBIES
+	var batch := 1 if is_web else 4
 	var i := 0
-	while i < MAX_ACTIVE_ZOMBIES and is_inside_tree() and is_instance_valid(zombies_root):
-		var end_i := mini(i + batch, MAX_ACTIVE_ZOMBIES)
+	while i < target_count and is_inside_tree() and is_instance_valid(zombies_root):
+		var end_i := mini(i + batch, target_count)
 		while i < end_i:
 			var z := ZOMBIE_SCENE.instantiate() as CharacterBody3D
 			z.name = "ZombiePool_%02d" % i
@@ -1537,7 +1541,7 @@ func _init_zombie_pool_staggered() -> void:
 			z.deactivate_to_pool()
 			_zombie_pool.append(z)
 			i += 1
-		if i < MAX_ACTIVE_ZOMBIES and is_inside_tree():
+		if i < target_count and is_inside_tree():
 			await get_tree().process_frame
 	_zombie_pool_building = false
 
@@ -2467,9 +2471,15 @@ func _apply_world_atmosphere() -> void:
 	if _world_env == null or _world_env.environment == null:
 		return
 	var env := _world_env.environment
-	var gq := int(GameData.save_data.get("graphics_quality", 1))
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.24
+	var is_web := OS.has_feature("web")
+	var gq := 0 if is_web else int(GameData.save_data.get("graphics_quality", 1))
+	if is_web:
+		# Disable dynamic directional shadows on WebGL2 for maximum FPS and zero shadow-pass stalls
+		var dir_l := find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+		if dir_l != null:
+			dir_l.shadow_enabled = false
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if is_web else Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.18 if is_web else 1.24
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	var amb_colors := {
 		"hospital": Color("#4c6a76"),
@@ -2478,16 +2488,16 @@ func _apply_world_atmosphere() -> void:
 		"metro": Color("#52667c"),
 	}
 	env.ambient_light_color = amb_colors.get(map_id, Color("#4e5e70"))
-	env.ambient_light_energy = 1.08 if map_id == "metro" else 1.02
-	env.ssao_enabled = gq >= 2
+	env.ambient_light_energy = 1.18 if is_web else (1.08 if map_id == "metro" else 1.02)
+	env.ssao_enabled = (gq >= 2) and not is_web
 	if env.ssao_enabled:
 		env.ssao_radius = 1.4
 		env.ssao_intensity = 1.6
-	env.adjustment_enabled = true
+	env.adjustment_enabled = not is_web
 	env.adjustment_contrast = 1.10
 	env.adjustment_saturation = 1.12
 	env.adjustment_brightness = 1.03
-	env.glow_enabled = gq >= 1
+	env.glow_enabled = (gq >= 1) and not is_web
 	if env.glow_enabled:
 		env.glow_intensity = 0.56 if gq == 1 else 0.70
 		env.glow_bloom = 0.16

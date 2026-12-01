@@ -73,26 +73,16 @@ var _active: bool = true
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stretch = false
+	# Always stretch SubViewport edge-to-edge (zero black bars in browser); use stretch_shrink=2 on Web for 4x faster GPU fillrate
+	stretch = true
+	stretch_shrink = 2 if OS.has_feature("web") else 1
 	_build_viewport()
-	resized.connect(_sync_vp_size)
-	var parent_ctrl := get_parent() as Control
-	if parent_ctrl != null:
-		parent_ctrl.resized.connect(_sync_vp_size)
-	call_deferred("_sync_vp_size")
 	set_map_theme(GameData.selected_map_id, true)
 	refresh_equipped_weapon()
 
 func _sync_vp_size() -> void:
-	var parent_ctrl := get_parent() as Control
-	if is_instance_valid(_vp):
-		var target_sz := parent_ctrl.size if (parent_ctrl != null and parent_ctrl.size.x > 8.0 and parent_ctrl.size.y > 8.0) else size
-		var max_w := 960 if OS.has_feature("web") else 2560
-		var max_h := 540 if OS.has_feature("web") else 1440
-		var w := clampi(int(target_sz.x), 480, max_w)
-		var h := clampi(int(target_sz.y), 270, max_h)
-		if _vp.size != Vector2i(w, h):
-			_vp.size = Vector2i(w, h)
+	# Handled automatically by SubViewportContainer.stretch = true + stretch_shrink
+	pass
 
 func set_active(on: bool) -> void:
 	_active = on

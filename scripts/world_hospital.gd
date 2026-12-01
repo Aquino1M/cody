@@ -77,6 +77,9 @@ func _disable_shadows_recursive(n: Node) -> void:
 		_disable_shadows_recursive(c)
 
 func _place_model(res_path: String, pos: Vector3, rot_deg_y: float = 0.0, scl: Vector3 = Vector3.ONE, col_sz: Vector3 = Vector3.ZERO, col_offset_y: float = 0.65) -> Node3D:
+	# On WebGL2, skip repetitive non-colliding ceiling/IV-pole GLBs so Hospital loads fast without browser stall
+	if OS.has_feature("web") and col_sz == Vector3.ZERO and (res_path.ends_with("12_GrilleFluorescent.glb") or res_path.ends_with("MED_IVPole_A.gltf")):
+		return null
 	var packed := ResourceLoader.load(res_path) as PackedScene
 	if packed == null:
 		return null
