@@ -4,8 +4,8 @@
 *.tmp
 *.log
 
-# Web export build artifacts (index.pck > 100MB GitHub limit; regenerate via Godot Web export)
-web/
+# Godot web export import sidecars (keep web/ tracked for Vercel deploy)
+web/*.import
 export_credentials.cfg
 
 # Server local secrets, database & Python cache

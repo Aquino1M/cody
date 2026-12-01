@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+	<title>CODY ZOMBIES</title>
+	<style>
+		html, body, #canvas {
+			margin: 0;
+			padding: 0;
+			border: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #070a10;
+			font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+			color: #f4f6fa;
+			user-select: none;
+		}
+		#canvas {
+			display: block;
+			position: fixed;
+			inset: 0;
+			touch-action: none;
+		}
+		#canvas:focus { outline: none; }
+		#status {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			background: radial-gradient(circle at 50% 42%, #131c2b 0%, #090d15 58%, #05070b 100%);
+			z-index: 20;
+			transition: opacity 0.35s ease;
+		}
+		#status.hidden {
+			opacity: 0;
+			pointer-events: none;
+		}
+		.kicker {
+			font-size: 11px;
+			letter-spacing: 0.32em;
+			color: #ff7a29;
+			text-transform: uppercase;
+			margin-bottom: 10px;
+			font-weight: 700;
+		}
+		.brand {
+			font-size: clamp(38px, 6.5vw, 68px);
+			font-weight: 900;
+			letter-spacing: 0.08em;
+			line-height: 1;
+			margin: 0 0 10px 0;
+			text-shadow: 0 6px 28px rgba(0, 0, 0, 0.75);
+		}
+		.brand .cody { color: #f4f6fa; }
+		.brand .zombies {
+			color: #ff5c14;
+			text-shadow: 0 0 26px rgba(255, 92, 20, 0.45), 0 6px 24px rgba(0, 0, 0, 0.8);
+		}
+		.divider {
+			width: min(320px, 72vw);
+			height: 2px;
+			background: linear-gradient(90deg, transparent, #ff5c14, transparent);
+			margin: 8px 0 26px 0;
+		}
+		.bar-wrap {
+			width: min(380px, 80vw);
+			height: 10px;
+			background: rgba(255, 255, 255, 0.08);
+			border: 1px solid rgba(255, 106, 0, 0.35);
+			border-radius: 3px;
+			overflow: hidden;
+			box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+		}
+		#status-bar-fill {
+			width: 0%;
+			height: 100%;
+			background: linear-gradient(90deg, #ff5c14, #ff9924);
+			box-shadow: 0 0 14px rgba(255, 106, 0, 0.7);
+			transition: width 0.14s ease-out;
+		}
+		#status-text {
+			margin-top: 14px;
+			font-size: 12px;
+			letter-spacing: 0.14em;
+			color: #94a3b8;
+			text-transform: uppercase;
+			font-weight: 600;
+		}
+		#status-notice {
+			display: none;
+			margin-top: 18px;
+			max-width: min(460px, 86vw);
+			padding: 12px 16px;
+			border: 1px solid #ef4444;
+			background: rgba(127, 29, 29, 0.35);
+			color: #fecaca;
+			font-size: 13px;
+			text-align: center;
+			border-radius: 4px;
+		}
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas">Seu navegador não suporta HTML5 Canvas / WebGL2.</canvas>
+	<div id="status">
+		<div class="kicker">OPERAÇÃO TÁTICA DE SOBREVIVÊNCIA</div>
+		<h1 class="brand"><span class="cody">CODY</span> <span class="zombies">ZOMBIES</span></h1>
+		<div class="divider"></div>
+		<div class="bar-wrap"><div id="status-bar-fill"></div></div>
+		<div id="status-text">CARREGANDO CODY ZOMBIES...</div>
+		<div id="status-notice"></div>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const engine = new Engine(GODOT_CONFIG);
+
+		(function () {
+			const statusOverlay = document.getElementById('status');
+			const barFill = document.getElementById('status-bar-fill');
+			const statusText = document.getElementById('status-text');
+			const statusNotice = document.getElementById('status-notice');
+
+			function showError(err) {
+				console.error(err);
+				statusText.textContent = 'ERRO AO INICIAR CODY ZOMBIES';
+				statusNotice.style.display = 'block';
+				statusNotice.textContent = (err && err.message) ? err.message : String(err);
+			}
+
+			const missing = Engine.getMissingFeatures();
+			if (missing.length !== 0) {
+				showError('Recursos ausentes no navegador: ' + missing.join(', '));
+				return;
+			}
+
+			engine.startGame({
+				onProgress: function (current, total) {
+					if (total > 0) {
+						const pct = Math.min(100, Math.round((current / total) * 100));
+						barFill.style.width = pct + '%';
+						const mbCur = (current / 1048576).toFixed(1);
+						const mbTot = (total / 1048576).toFixed(1);
+						statusText.textContent = 'CARREGANDO CODY ZOMBIES — ' + pct + '% (' + mbCur + ' / ' + mbTot + ' MB)';
+					} else {
+						statusText.textContent = 'INICIALIZANDO CODY ZOMBIES...';
+					}
+				},
+			}).then(function () {
+				barFill.style.width = '100%';
+				statusOverlay.classList.add('hidden');
+				setTimeout(function () { statusOverlay.style.display = 'none'; }, 380);
+			}, showError);
+		}());
+	</script>
+</body>
+</html>
