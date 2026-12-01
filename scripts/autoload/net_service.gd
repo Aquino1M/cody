@@ -1,0 +1,408 @@
+extends Node
+
+signal rooms_updated()
+signal room_changed(room: Dictionary)
+signal lobby_member_event(kind: String, username: String)
+signal match_start_requested(map_id: String)
+signal peer_state_received(username: String, state: Dictionary)
+signal peer_shot_received(username: String, data: Dictionary)
+signal world_state_received(state: Dictionary)
+signal door_buy_requested(zone: String)
+signal zombie_hit_requested(z_idx: int, dmg: float, is_head: bool, effect: String, wep_id: String, attacker_name: String)
+signal revive_received(target_user: String, reviver: String)
+
+var cached_rooms: Array[Dictionary] = []
+var current_room: Dictionary = {}
+var ws_port: int = 8061
+var lobby_ping_ms: int = 0
+var _ws: WebSocketPeer = null
+var _ws_hello_sent: bool = false
+var _local_rooms: Dictionary = {}
+var _last_poll_status: String = ""
+var allow_headless_ws: bool = false
+
+const CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func is_in_room() -> bool:
+	return not current_room.is_empty()
+
+func is_multiplayer_match() -> bool:
+	return is_in_room() and str(current_room.get("status", "")) == "playing"
+
+func is_host() -> bool:
+	if not is_in_room():
+		return true
+	return str(current_room.get("host", "")) == MarketService.get_username()
+
+func get_room_id() -> String:
+	return str(current_room.get("id", ""))
+
+func get_room_code() -> String:
+	return str(current_room.get("code", ""))
+
+func _ws_url() -> String:
+	var base := MarketService.api_base
+	var host := "127.0.0.1"
+	var scheme := "ws"
+	if base.begins_with("https://"):
+		scheme = "wss"
+		host = base.substr(8).split("/")[0].split(":")[0]
+	elif base.begins_with("http://"):
+		host = base.substr(7).split("/")[0].split(":")[0]
+	return "%s://%s:%d" % [scheme, host, ws_port]
+
+func connect_ws() -> void:
+	if (OS.has_feature("headless") and not allow_headless_ws) or not is_in_room():
+		return
+	if MarketService.server_mode == "local_node":
+		return
+	if _ws != null and (_ws.get_ready_state() == WebSocketPeer.STATE_OPEN or _ws.get_ready_state() == WebSocketPeer.STATE_CONNECTING):
+		return
+	_ws = WebSocketPeer.new()
+	_ws_hello_sent = false
+	_ws.connect_to_url(_ws_url())
+
+func disconnect_ws() -> void:
+	if _ws != null:
+		_ws.close()
+	_ws = null
+	_ws_hello_sent = false
+
+func _process(_delta: float) -> void:
+	if _ws == null:
+		return
+	_ws.poll()
+	var st := _ws.get_ready_state()
+	if st == WebSocketPeer.STATE_OPEN:
+		if not _ws_hello_sent:
+			_ws_hello_sent = true
+			send_ws({"op": "hello", "room_id": get_room_id(), "user": MarketService.get_username(), "token": MarketService.auth_token})
+		while _ws.get_available_packet_count() > 0:
+			var pkt := _ws.get_packet().get_string_from_utf8()
+			var parsed = JSON.parse_string(pkt)
+			if typeof(parsed) == TYPE_DICTIONARY:
+				_handle_ws_msg(parsed)
+	elif st == WebSocketPeer.STATE_CLOSED:
+		_ws = null
+		_ws_hello_sent = false
+
+func send_ws(msg: Dictionary) -> void:
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	_ws.send_text(JSON.stringify(msg))
+
+func _handle_ws_msg(msg: Dictionary) -> void:
+	var op := str(msg.get("op", ""))
+	var sender := str(msg.get("user", ""))
+	if sender == MarketService.get_username() and op != "world_state":
+		return
+	match op:
+		"player_state":
+			emit_signal("peer_state_received", sender, msg)
+		"shoot":
+			emit_signal("peer_shot_received", sender, msg)
+		"world_state":
+			if not is_host():
+				emit_signal("world_state_received", msg)
+		"buy_door":
+			if is_host():
+				emit_signal("door_buy_requested", str(msg.get("zone", "")))
+		"hit_zombie":
+			if is_host():
+				emit_signal(
+					"zombie_hit_requested",
+					int(msg.get("z_idx", -1)),
+					float(msg.get("dmg", 0.0)),
+					bool(msg.get("is_head", false)),
+					str(msg.get("effect", "normal")),
+					str(msg.get("wep_id", "pistol")),
+					sender
+				)
+		"start_match":
+			if not is_host():
+				current_room["status"] = "playing"
+				emit_signal("match_start_requested", str(msg.get("map_id", current_room.get("map_id", "hospital"))))
+		"revive":
+			emit_signal("revive_received", str(msg.get("target", "")), sender)
+
+func _can_probe_http() -> bool:
+	return not MarketService.auth_token.begins_with("loc_")
+
+func _gen_room_code_6() -> String:
+	for _attempt in 30:
+		var c := ""
+		for _j in 6:
+			c += CODE_ALPHABET[randi() % CODE_ALPHABET.length()]
+		var dup := false
+		for r in _local_rooms.values():
+			if str(r.get("code", "")) == c:
+				dup = true
+				break
+		if not dup:
+			return c
+	return "Z9%04d" % (randi() % 8999 + 1000)
+
+func _detect_member_events(old_room: Dictionary, new_room: Dictionary) -> void:
+	if old_room.is_empty() or new_room.is_empty():
+		return
+	if str(old_room.get("id", "")) != str(new_room.get("id", "")):
+		return
+	var me := MarketService.get_username()
+	var old_set: Dictionary = {}
+	for p in old_room.get("players", []):
+		old_set[str(p.get("username", ""))] = true
+	var new_set: Dictionary = {}
+	for p in new_room.get("players", []):
+		var u := str(p.get("username", ""))
+		new_set[u] = true
+		if u != "" and u != me and not old_set.has(u):
+			emit_signal("lobby_member_event", "joined", u)
+	for ou in old_set.keys():
+		if str(ou) != "" and str(ou) != me and not new_set.has(ou):
+			emit_signal("lobby_member_event", "left", str(ou))
+
+func is_local_ready() -> bool:
+	if not is_in_room():
+		return false
+	var me := MarketService.get_username()
+	for p in current_room.get("players", []):
+		if str(p.get("username", "")) == me:
+			return bool(p.get("ready", false))
+	return false
+
+func _prune_local_rooms() -> void:
+	var now := Time.get_unix_time_from_system()
+	var dead: Array[String] = []
+	for rid in _local_rooms.keys():
+		var r: Dictionary = _local_rooms[rid]
+		var plist: Array = r.get("players", [])
+		if plist.is_empty() or (now - float(r.get("updated_at", now)) > 1800.0):
+			dead.append(str(rid))
+	for dr in dead:
+		_local_rooms.erase(dr)
+
+func fetch_rooms() -> Dictionary:
+	if not MarketService.is_logged_in():
+		return {"ok": false, "error": "Faça login para procurar salas."}
+	var t0 := Time.get_ticks_msec()
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/list", {}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if bool(resp.get("ok", false)):
+			ws_port = int(resp.get("ws_port", 8061))
+			cached_rooms.clear()
+			for r in resp.get("rooms", []):
+				if typeof(r) == TYPE_DICTIONARY:
+					cached_rooms.append(r)
+			emit_signal("rooms_updated")
+		return resp
+	lobby_ping_ms = 0
+	_prune_local_rooms()
+	cached_rooms.clear()
+	for r in _local_rooms.values():
+		if not bool(r.get("is_private", false)):
+			cached_rooms.append(r)
+	cached_rooms.sort_custom(func(a: Dictionary, b: Dictionary): return float(a.get("updated_at", 0.0)) > float(b.get("updated_at", 0.0)))
+	emit_signal("rooms_updated")
+	return {"ok": true, "rooms": cached_rooms}
+
+func create_room(room_name: String, map_id: String, is_private: bool = false, max_players: int = 4) -> Dictionary:
+	if not MarketService.is_logged_in():
+		return {"ok": false, "error": "Faça login para criar uma sala."}
+	var lvl := int(GameData.save_data.get("level", 1))
+	var payload := {"name": room_name, "map_id": map_id, "is_private": is_private, "max_players": clampi(max_players, 2, 4), "level": lvl}
+	var t0 := Time.get_ticks_msec()
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/create", payload, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if bool(resp.get("ok", false)):
+			ws_port = int(resp.get("ws_port", 8061))
+			current_room = resp.get("room", {})
+			_last_poll_status = str(current_room.get("status", "waiting"))
+			connect_ws()
+			emit_signal("room_changed", current_room)
+		return resp
+	lobby_ping_ms = 0
+	var uname := MarketService.get_username()
+	var dname := MarketService.get_display_name()
+	_remove_local_user(uname)
+	var rid := "room_local_%d_%d" % [Time.get_ticks_msec() % 100000, randi() % 900 + 100]
+	var code := _gen_room_code_6()
+	var clean_name := room_name.strip_edges()
+	if clean_name == "":
+		clean_name = "ESQUADRÃO DE @" + dname
+	var r := {
+		"id": rid, "code": code,
+		"name": clean_name.substr(0, 36),
+		"map_id": map_id, "is_private": is_private, "max_players": clampi(max_players, 2, 4),
+		"host": uname, "host_display": dname,
+		"players": [{"username": uname, "display_name": dname, "level": lvl, "ready": true}],
+		"status": "waiting", "updated_at": Time.get_unix_time_from_system(),
+	}
+	_local_rooms[rid] = r
+	current_room = r
+	_last_poll_status = "waiting"
+	emit_signal("room_changed", current_room)
+	return {"ok": true, "room": current_room}
+
+func join_room(room_id: String = "", code: String = "") -> Dictionary:
+	if not MarketService.is_logged_in():
+		return {"ok": false, "error": "Faça login para entrar em uma sala."}
+	var norm_code := code.strip_edges().to_upper().replace(" ", "")
+	var lvl := int(GameData.save_data.get("level", 1))
+	var payload := {"room_id": room_id, "code": norm_code, "level": lvl}
+	var t0 := Time.get_ticks_msec()
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/join", payload, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if bool(resp.get("ok", false)):
+			ws_port = int(resp.get("ws_port", 8061))
+			current_room = resp.get("room", {})
+			_last_poll_status = str(current_room.get("status", "waiting"))
+			connect_ws()
+			emit_signal("room_changed", current_room)
+		return resp
+	lobby_ping_ms = 0
+	var target: Dictionary = _local_rooms.get(room_id, {})
+	if target.is_empty() and norm_code != "":
+		for r in _local_rooms.values():
+			if str(r.get("code", "")).to_upper() == norm_code:
+				target = r
+				break
+	if target.is_empty():
+		return {"ok": false, "error": "SALA NÃO ENCONTRADA"}
+	var uname := MarketService.get_username()
+	var dname := MarketService.get_display_name()
+	var plist: Array = target.get("players", [])
+	var exists := false
+	for p in plist:
+		if str(p.get("username", "")) == uname:
+			exists = true
+			p["level"] = lvl
+			break
+	if not exists and str(target.get("status", "waiting")) == "playing":
+		return {"ok": false, "error": "PARTIDA JÁ INICIADA"}
+	if not exists:
+		if plist.size() >= int(target.get("max_players", 4)):
+			return {"ok": false, "error": "SALA CHEIA (%d/%d)" % [plist.size(), int(target.get("max_players", 4))]}
+		_remove_local_user(uname)
+		plist.append({"username": uname, "display_name": dname, "level": lvl, "ready": false})
+	target["updated_at"] = Time.get_unix_time_from_system()
+	current_room = target
+	_last_poll_status = str(current_room.get("status", "waiting"))
+	emit_signal("room_changed", current_room)
+	return {"ok": true, "room": current_room}
+
+func set_ready(ready_on: bool) -> Dictionary:
+	if not is_in_room():
+		return {"ok": false, "error": "Você não está em uma sala."}
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/ready", {"room_id": get_room_id(), "ready": ready_on}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		if bool(resp.get("ok", false)):
+			current_room = resp.get("room", current_room)
+			emit_signal("room_changed", current_room)
+		return resp
+	var me := MarketService.get_username()
+	for p in current_room.get("players", []):
+		if str(p.get("username", "")) == me:
+			p["ready"] = ready_on
+			break
+	current_room["updated_at"] = Time.get_unix_time_from_system()
+	emit_signal("room_changed", current_room)
+	return {"ok": true, "room": current_room}
+
+func update_room(map_id: String = "", priv_state: int = -1) -> Dictionary:
+	if not is_in_room():
+		return {"ok": false, "error": "Você não está em uma sala."}
+	if not is_host():
+		return {"ok": false, "error": "Apenas o Host pode alterar configurações."}
+	var payload := {"room_id": get_room_id()}
+	if map_id != "":
+		payload["map_id"] = map_id
+	if priv_state >= 0:
+		payload["is_private"] = (priv_state == 1)
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/update", payload, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		if bool(resp.get("ok", false)):
+			current_room = resp.get("room", current_room)
+			emit_signal("room_changed", current_room)
+		return resp
+	if map_id != "" and GameData.MAPS.has(map_id):
+		current_room["map_id"] = map_id
+	if priv_state >= 0:
+		current_room["is_private"] = (priv_state == 1)
+	current_room["updated_at"] = Time.get_unix_time_from_system()
+	emit_signal("room_changed", current_room)
+	return {"ok": true, "room": current_room}
+
+func poll_current_room() -> Dictionary:
+	if not is_in_room():
+		return {"ok": false}
+	var t0 := Time.get_ticks_msec()
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/current?room_id=" + get_room_id().uri_encode(), {}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if bool(resp.get("ok", false)):
+			var prev := current_room.duplicate(true)
+			current_room = resp.get("room", {})
+			_detect_member_events(prev, current_room)
+			emit_signal("room_changed", current_room)
+			var st := str(current_room.get("status", "waiting"))
+			if st == "playing" and _last_poll_status != "playing" and not is_host():
+				_last_poll_status = "playing"
+				emit_signal("match_start_requested", str(current_room.get("map_id", "hospital")))
+			_last_poll_status = st
+		else:
+			current_room = {}
+			disconnect_ws()
+			emit_signal("room_changed", {})
+		return resp
+	return {"ok": true, "room": current_room}
+
+func _remove_local_user(uname: String) -> void:
+	var dead: Array[String] = []
+	for rid in _local_rooms.keys():
+		var r: Dictionary = _local_rooms[rid]
+		var plist: Array = r.get("players", [])
+		for i in range(plist.size() - 1, -1, -1):
+			if str(plist[i].get("username", "")) == uname:
+				plist.remove_at(i)
+		if plist.is_empty():
+			dead.append(str(rid))
+		elif str(r.get("host", "")) == uname:
+			r["host"] = str(plist[0].get("username", ""))
+			r["host_display"] = str(plist[0].get("display_name", ""))
+			plist[0]["ready"] = true
+	for dr in dead:
+		_local_rooms.erase(dr)
+
+func leave_room() -> void:
+	disconnect_ws()
+	if not is_in_room():
+		return
+	var rid := get_room_id()
+	current_room = {}
+	_last_poll_status = ""
+	if MarketService.server_mode != "local_node":
+		await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {"room_id": rid}, _can_probe_http())
+	else:
+		_remove_local_user(MarketService.get_username())
+	emit_signal("room_changed", {})
+
+func start_room_match() -> Dictionary:
+	if not is_in_room():
+		return {"ok": false, "error": "Você não está em uma sala."}
+	if not is_host():
+		return {"ok": false, "error": "Apenas o anfitrião pode iniciar a partida."}
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/start", {"room_id": get_room_id()}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		if bool(resp.get("ok", false)):
+			current_room = resp.get("room", current_room)
+	current_room["status"] = "playing"
+	_last_poll_status = "playing"
+	send_ws({"op": "start_match", "user": MarketService.get_username(), "map_id": str(current_room.get("map_id", "hospital"))})
+	emit_signal("room_changed", current_room)
+	return {"ok": true, "room": current_room}

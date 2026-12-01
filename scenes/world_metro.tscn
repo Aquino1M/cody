@@ -1,0 +1,47 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/world_metro.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_metro"]
+sky_top_color = Color(0.10, 0.14, 0.22, 1)
+sky_horizon_color = Color(0.16, 0.22, 0.32, 1)
+ground_bottom_color = Color(0.06, 0.08, 0.12, 1)
+ground_horizon_color = Color(0.12, 0.16, 0.24, 1)
+
+[sub_resource type="Sky" id="Sky_metro"]
+sky_material = SubResource("ProceduralSkyMaterial_metro")
+
+[sub_resource type="Environment" id="Environment_metro"]
+background_mode = 1
+background_color = Color(0.03, 0.045, 0.075, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.56, 0.64, 0.76, 1)
+ambient_light_energy = 1.05
+tonemap_mode = 3
+glow_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.08, 0.12, 0.18, 1)
+fog_density = 0.0072
+
+[node name="WorldMetro" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_metro")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 32, 16)
+light_color = Color(0.78, 0.88, 1.0, 1)
+light_energy = 0.75
+shadow_enabled = false
+
+[node name="MapGeometry" type="Node3D" parent="."]
+
+[node name="Interactables" type="Node3D" parent="."]
+
+[node name="Zombies" type="Node3D" parent="."]
+
+[node name="Pickups" type="Node3D" parent="."]
+
+[node name="FPSPlayer" parent="." instance=ExtResource("2_player")]

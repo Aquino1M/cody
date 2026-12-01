@@ -1,0 +1,414 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
+
+[node name="GameHUD" type="CanvasLayer"]
+layer = -1
+process_mode = 3
+script = ExtResource("1_hud")
+
+[node name="BloodFlash" type="ColorRect" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.65, 0, 0, 0)
+
+[node name="HUDMotionRoot" type="Control" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="BottomLeftRoundCorner" type="VBoxContainer" parent="HUDMotionRoot"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -256.0
+offset_right = 348.0
+offset_bottom = -28.0
+grow_vertical = 0
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="PerkBadgesRow" type="HBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="PerksLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+text = ""
+
+[node name="OperatorCard" type="Control" parent="HUDMotionRoot/BottomLeftRoundCorner"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(316, 82)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PointsRow" type="HBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard"]
+offset_left = 14.0
+offset_top = 6.0
+offset_right = 304.0
+offset_bottom = 38.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="PointsLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard/PointsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.80, 0.22, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 24
+text = "$ 500"
+
+[node name="PointsPopupLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard/PointsRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.80, 0.14, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 15
+text = "+60"
+
+[node name="VitalBarsRow" type="HBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard"]
+offset_left = 14.0
+offset_top = 42.0
+offset_right = 306.0
+offset_bottom = 72.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 0
+
+[node name="BarsColumn" type="VBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard/VitalBarsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(216, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="HealthBar" type="ProgressBar" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard/VitalBarsRow/BarsColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(216, 10)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="HealthLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner/OperatorCard/VitalBarsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.95, 0.97, 0.99, 0.96)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 14
+text = "100"
+
+[node name="RoundRow" type="HBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="RoundNumLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner/RoundRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.85, 0.12, 0.12, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 34
+text = "ROUND 6"
+vertical_alignment = 1
+
+[node name="RoundSubRow" type="HBoxContainer" parent="HUDMotionRoot/BottomLeftRoundCorner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="RoundSubLabel" type="Label" parent="HUDMotionRoot/BottomLeftRoundCorner/RoundSubRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.87, 0.92, 0.82)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 11
+text = "11 RESTANTES"
+
+[node name="BottomRightAmmoCorner" type="Control" parent="HUDMotionRoot"]
+unique_name_in_owner = true
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -388.0
+offset_top = -196.0
+offset_right = -28.0
+offset_bottom = -28.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUDMotionRoot/BottomRightAmmoCorner"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 6.0
+offset_right = -14.0
+offset_bottom = -6.0
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 4
+
+[node name="HBox" type="HBoxContainer" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 14
+
+[node name="WeaponIcon" type="TextureRect" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(98, 54)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoReadoutRow" type="HBoxContainer" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 4
+
+[node name="AmmoLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox/HBox/AmmoReadoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.98, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 40
+text = "8"
+horizontal_alignment = 2
+
+[node name="ReserveAmmoLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox/HBox/AmmoReadoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.74, 0.79, 0.87, 0.86)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.80)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 20
+text = "/ 105"
+
+[node name="RarityAccentLine" type="ColorRect" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 2)
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+color = Color(0.23, 0.51, 0.96, 0.92)
+
+[node name="WeaponNameLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 13
+text = "1911 PISTOL"
+horizontal_alignment = 2
+
+[node name="RarityLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 11
+text = "COMUM • PADRÃO"
+horizontal_alignment = 2
+
+[node name="SecondaryLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.83, 0.98, 0.88)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.78)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 11
+text = "[Q] SECUNDÁRIA"
+horizontal_alignment = 2
+
+[node name="SupplyIconsRow" type="HBoxContainer" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+theme_override_constants/separation = 12
+
+[node name="SupplyLabel" type="Label" parent="HUDMotionRoot/BottomRightAmmoCorner/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "[H] MEDI-SHOT: 1 | [G] GRANADA: 2"
+
+[node name="CrosshairGroup" type="Control" parent="."]
+unique_name_in_owner = true
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -36.0
+offset_top = -36.0
+offset_right = 36.0
+offset_bottom = 36.0
+mouse_filter = 2
+
+[node name="CrossTop" type="ColorRect" parent="CrosshairGroup"]
+unique_name_in_owner = true
+visible = false
+offset_left = 35.0
+offset_top = 18.0
+offset_right = 37.0
+offset_bottom = 28.0
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.95)
+
+[node name="CrossBot" type="ColorRect" parent="CrosshairGroup"]
+unique_name_in_owner = true
+visible = false
+offset_left = 35.0
+offset_top = 44.0
+offset_right = 37.0
+offset_bottom = 54.0
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.95)
+
+[node name="CrossLeft" type="ColorRect" parent="CrosshairGroup"]
+unique_name_in_owner = true
+visible = false
+offset_left = 18.0
+offset_top = 35.0
+offset_right = 28.0
+offset_bottom = 37.0
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.95)
+
+[node name="CrossRight" type="ColorRect" parent="CrosshairGroup"]
+unique_name_in_owner = true
+visible = false
+offset_left = 44.0
+offset_top = 35.0
+offset_right = 54.0
+offset_bottom = 37.0
+mouse_filter = 2
+color = Color(0.95, 0.98, 1, 0.95)
+
+[node name="ReloadBar" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -48.0
+offset_top = 34.0
+offset_right = 48.0
+offset_bottom = 39.0
+mouse_filter = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="HitmarkerLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -22.0
+offset_top = -22.0
+offset_right = 22.0
+offset_bottom = 22.0
+theme_override_font_sizes/font_size = 24
+text = "X"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PowerupLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -188.0
+offset_right = 260.0
+offset_bottom = -160.0
+horizontal_alignment = 1
+
+[node name="ToastLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 166.0
+offset_right = 300.0
+offset_bottom = 200.0
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="InteractPromptLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -132.0
+offset_right = 260.0
+offset_bottom = -98.0
+horizontal_alignment = 1

@@ -1,0 +1,20 @@
+# Made in Blockbench 5.1.6
+newmtl m_584ae675-1bd5-171a-d42d-653919e9556f
+map_Kd Body.png
+newmtl m_7ecdce9a-0929-b2b7-ea56-5ecdc30bce5f
+map_Kd Handle.png
+newmtl m_28f3d1c7-06cc-d217-0c6a-a012814a5c24
+map_Kd Silencer.png
+newmtl m_93ce43ac-bc85-4205-188c-6e05aeada713
+map_Kd Muzzle.png
+newmtl m_31d5e475-6aae-b834-234b-633300902ae6
+map_Kd Cocking handle.png
+newmtl m_491d4dcd-7a7f-48ce-140b-c3af64e26567
+map_Kd Trigger cover.png
+newmtl m_6a50caea-c9fd-fd7c-4be7-b97efae59cd7
+map_Kd ADS.png
+newmtl m_86b4ee45-b962-0869-8507-e7485b8a669e
+map_Kd texture.png
+newmtl m_d022e80a-1d11-72df-22cc-cc6a7825adf1
+map_Kd Trigger.png
+newmtl none

@@ -1,0 +1,200 @@
+[
+  {
+    "name": "01_LinoleumTileStrip6x2m",
+    "triangles": 156,
+    "dimensions_m": [
+      6.0,
+      2.0,
+      0.1
+    ]
+  },
+  {
+    "name": "02_WaitingRoomShell",
+    "triangles": 108,
+    "dimensions_m": [
+      6.24,
+      6.12,
+      3.0
+    ]
+  },
+  {
+    "name": "03_AcousticCeilingStrip",
+    "triangles": 96,
+    "dimensions_m": [
+      6.0,
+      2.0,
+      0.1
+    ]
+  },
+  {
+    "name": "04_NightReceptionCounter",
+    "triangles": 132,
+    "dimensions_m": [
+      2.24,
+      0.7825,
+      1.0
+    ]
+  },
+  {
+    "name": "05_LitReceptionWindow",
+    "triangles": 240,
+    "dimensions_m": [
+      2.2,
+      0.5875,
+      1.25
+    ]
+  },
+  {
+    "name": "06_ThreeLinkedWaitingSeats",
+    "triangles": 824,
+    "dimensions_m": [
+      1.765,
+      0.601036,
+      0.88
+    ]
+  },
+  {
+    "name": "07_TwoLinkedWaitingSeats",
+    "triangles": 628,
+    "dimensions_m": [
+      1.195,
+      0.601036,
+      0.88
+    ]
+  },
+  {
+    "name": "08_StaticQueueDisplay",
+    "triangles": 101,
+    "dimensions_m": [
+      1.1,
+      0.151,
+      0.36
+    ]
+  },
+  {
+    "name": "09_TicketPedestal",
+    "triangles": 161,
+    "dimensions_m": [
+      0.42,
+      0.36,
+      1.209255
+    ]
+  },
+  {
+    "name": "10_MagazinePocketRack",
+    "triangles": 460,
+    "dimensions_m": [
+      0.64,
+      0.537864,
+      1.03523
+    ]
+  },
+  {
+    "name": "11_CompactDrinkVending",
+    "triangles": 728,
+    "dimensions_m": [
+      0.74,
+      0.76,
+      1.44
+    ]
+  },
+  {
+    "name": "12_GrilleFluorescent",
+    "triangles": 128,
+    "dimensions_m": [
+      1.44,
+      0.3,
+      0.11
+    ]
+  },
+  {
+    "name": "13_DarkGrilleFluorescent",
+    "triangles": 128,
+    "dimensions_m": [
+      1.44,
+      0.3,
+      0.11
+    ]
+  },
+  {
+    "name": "14_DarkCorridorOpening",
+    "triangles": 132,
+    "dimensions_m": [
+      2.0,
+      1.86,
+      2.65
+    ]
+  },
+  {
+    "name": "15_AfterHoursEntrance",
+    "triangles": 261,
+    "dimensions_m": [
+      2.18,
+      0.23,
+      2.5
+    ]
+  },
+  {
+    "name": "16_ClinicWallClock",
+    "triangles": 272,
+    "dimensions_m": [
+      0.34,
+      0.087,
+      0.34
+    ]
+  },
+  {
+    "name": "17_SlotWasteBin",
+    "triangles": 92,
+    "dimensions_m": [
+      0.36,
+      0.32,
+      0.536
+    ]
+  },
+  {
+    "name": "18_NoticeBoard",
+    "triangles": 184,
+    "dimensions_m": [
+      0.88,
+      0.074,
+      0.8
+    ]
+  },
+  {
+    "name": "19_HandGelStand",
+    "triangles": 164,
+    "dimensions_m": [
+      0.34,
+      0.32,
+      1.185
+    ]
+  },
+  {
+    "name": "20_FormsClipboard",
+    "triangles": 120,
+    "dimensions_m": [
+      0.26,
+      0.32,
+      0.044
+    ]
+  },
+  {
+    "name": "21_WaitingSideTable",
+    "triangles": 104,
+    "dimensions_m": [
+      0.55,
+      0.47,
+      0.56
+    ]
+  },
+  {
+    "name": "22_EntranceRibbedMat",
+    "triangles": 72,
+    "dimensions_m": [
+      1.75,
+      0.8,
+      0.024
+    ]
+  }
+]

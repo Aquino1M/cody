@@ -1,0 +1,5 @@
+HUMANOID CHARACTER & ANIMATIONS LICENSE
+
+assets/models/characters/UAL1_Standard.glb:
+- Universal Animation Library [Standard] by @Quaternius
+- License: CC0 1.0 Universal (Public Domain Dedication) — https://creativecommons.org/publicdomain/zero/1.0/

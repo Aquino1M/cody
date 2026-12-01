@@ -1,0 +1,9 @@
+3D POWER-UP DROP ASSETS LICENSE
+
+1) assets/models/drops/power_up_meshes.glb (`max_ammo`, `double_points`):
+   - Source: https://github.com/thelastflapjack/all_alone (src/power_ups/meshes/power_up_meshes.glb)
+   - License: MIT License
+
+2) assets/models/drops/skull.glb (`insta_kill` skull):
+   - Source: https://github.com/Natalnet/VRE/blob/master/Skull.glb
+   - License: Open-source repository asset (MIT/permissive VRE repository).

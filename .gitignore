@@ -1,0 +1,19 @@
+# Godot 4 auto-generated cache & local files
+.godot/
+*.translation
+*.tmp
+*.log
+
+# Web export build artifacts (index.pck > 100MB GitHub limit; regenerate via Godot Web export)
+web/
+export_credentials.cfg
+
+# Server local secrets, database & Python cache
+server/.hmac_secret
+server/market_db.sqlite
+server/__pycache__/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/

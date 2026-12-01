@@ -1,0 +1,13 @@
+newmtl cutter
+Ka 0.2 0.2 0.2
+Kd 1 1 1
+Ks 0 0 0
+illum 1
+map_Kd cutter.png
+
+newmtl controller
+Ka 0.2 0.2 0.2
+Kd 1 1 1
+Ks 0 0 0
+illum 1
+map_Kd controller.png

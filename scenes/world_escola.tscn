@@ -1,0 +1,48 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/world_escola.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_escola"]
+sky_top_color = Color(0.04, 0.05, 0.08, 1)
+sky_horizon_color = Color(0.11, 0.13, 0.18, 1)
+ground_bottom_color = Color(0.03, 0.03, 0.04, 1)
+ground_horizon_color = Color(0.08, 0.09, 0.12, 1)
+
+[sub_resource type="Sky" id="Sky_escola"]
+sky_material = SubResource("ProceduralSkyMaterial_escola")
+
+[sub_resource type="Environment" id="Environment_escola"]
+background_mode = 2
+sky = SubResource("Sky_escola")
+ambient_light_source = 2
+ambient_light_color = Color(0.40, 0.40, 0.44, 1)
+ambient_light_energy = 0.50
+tonemap_mode = 3
+glow_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.08, 0.08, 0.10, 1)
+fog_density = 0.011
+
+[node name="WorldEscola" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_escola")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 32, 16)
+light_color = Color(0.95, 0.92, 0.85, 1)
+light_energy = 0.38
+shadow_enabled = true
+shadow_opacity = 0.55
+
+[node name="MapGeometry" type="Node3D" parent="."]
+
+[node name="Interactables" type="Node3D" parent="."]
+
+[node name="Zombies" type="Node3D" parent="."]
+
+[node name="Pickups" type="Node3D" parent="."]
+
+[node name="FPSPlayer" parent="." instance=ExtResource("2_player")]

@@ -1,0 +1,73 @@
+{
+  "id": "campeonato_starter",
+  "name": "Pacote Campeonato Starter",
+  "version": "1.0.0",
+  "author": "Voxel Zombie Dev Team",
+  "description": "Exemplo oficial de mod SDK: adiciona Carabina do Campeonato, Skin Ouro Pro, Zumbi Stalker e mutador Pro.",
+  "enabled": false,
+  "weapons": {
+    "sdk_carbine": {
+      "name": "CARABINA CAMPEONATO",
+      "pap_name": "CAMPEÃ X-935",
+      "damage": 31.0,
+      "rate": 8.8,
+      "mag": 34,
+      "mag_step": 6,
+      "reserve": 238,
+      "pellets": 1,
+      "spread": 0.0055,
+      "range": 96.0,
+      "falloff": 36.0,
+      "recoil": 0.007,
+      "reload": 0.88,
+      "rarity": "LENDÁRIA",
+      "type": "rifle",
+      "model": "res://assets/models/weapons-pack/AssaultRifle_02.obj",
+      "icon": "res://assets/ui/rifle.png",
+      "length": 0.78,
+      "ads_fov": 52.0
+    }
+  },
+  "skins": {
+    "champ_gold": {
+      "name": "OURO CAMPEONATO",
+      "rarity": "LENDÁRIA",
+      "cost": 1500,
+      "effect": "piercing",
+      "color": "#facc15",
+      "emissive": "#ca8a04",
+      "dmg_mult": 1.18,
+      "rate_mult": 1.08,
+      "reload_mult": 0.88,
+      "mag_bonus": 4,
+      "head_mult": 1.15,
+      "power_name": "Precisão de Torneio",
+      "power_desc": "Balas perfurantes (+18% dano e +15% headshot)."
+    }
+  },
+  "zombies": {
+    "champ_stalker": {
+      "name": "Stalker Ágil",
+      "hp": 115.0,
+      "speed": 4.2,
+      "damage": 18.0,
+      "scale": 0.96,
+      "anim": "run",
+      "tint": "#a78bfa"
+    }
+  },
+  "mutators": {
+    "campeonato_pro": {
+      "name": "Campeonato Pro (SDK)",
+      "desc": "Headshots +40%, zumbis +15% rápidos, recompensas +30%.",
+      "player_dmg_mult": 1.05,
+      "head_mult": 1.4,
+      "body_mult": 0.85,
+      "zombie_hp_mult": 1.1,
+      "zombie_speed_mult": 1.15,
+      "spawn_rate_mult": 1.15,
+      "reward_mult": 1.3
+    }
+  }
+}
+

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Voxel Zombie Lab">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#03101b"/><stop offset="1" stop-color="#071f14"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b5ff35"/><stop offset="1" stop-color="#35e91c"/></linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <rect x="34" y="34" width="444" height="444" rx="86" fill="none" stroke="#19dfff" stroke-opacity=".5" stroke-width="8"/>
+  <g transform="translate(94 78)">
+    <path d="M80 34h164l44 58v151l-42 61H79l-43-61V92z" fill="#172b25" stroke="url(#green)" stroke-width="16"/>
+    <path d="M65 83h57v52H65zm136 0h57v52h-57z" rx="10" fill="#21e7ff" filter="url(#glow)"/>
+    <path d="M104 191h116v27H104z" rx="11" fill="#0b1114"/>
+    <path d="M121 191h82v14h-82z" fill="#ff6a2b"/>
+    <path d="M24 124H0v112h32m256-112h24v112h-32" fill="none" stroke="#7fff35" stroke-width="18" stroke-linecap="round"/>
+    <path d="M124 0h68v34h-68z" fill="#273a35" stroke="#19dfff" stroke-width="8"/>
+    <circle cx="158" cy="17" r="8" fill="#b5ff35"/>
+  </g>
+  <g font-family="Arial Black,Arial,sans-serif" font-weight="900" text-anchor="middle">
+    <text x="256" y="425" font-size="56" fill="#eaffef" letter-spacing="2">VOXEL</text>
+    <text x="256" y="468" font-size="38" fill="#7fff35" letter-spacing="3">ZOMBIE LAB</text>
+  </g>
+</svg>

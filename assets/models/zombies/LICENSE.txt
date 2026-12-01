@@ -1,0 +1,7 @@
+ZOMBIE 3D ASSET LICENSE
+
+"Zombie" 3D rigged & animated model (assets/models/zombies/zombie_realistic.glb):
+- Author: pxltiger (https://sketchfab.com/pxltiger)
+- Source: https://sketchfab.com/3d-models/zombie-73ef58af341e46afba1da53366ed79cf (packaged in zekicaneksi/Zombie-Slayer on GitHub)
+- License: Creative Commons Attribution 4.0 International (CC-BY-4.0) — https://creativecommons.org/licenses/by/4.0/
+- Animations included: Idle, Walk_InPlace, Walk1_InPlace, Run_InPlace, Attack, FallingBack, FallingForward.

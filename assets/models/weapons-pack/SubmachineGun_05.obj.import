@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dndsb31mr2m6"
+path="res://.godot/imported/SubmachineGun_05.obj-58610c9508c413f2225f6d46f44e474f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/SubmachineGun_05.obj-58610c9508c413f2225f6d46f44e474f.mesh"]
+
+source_file="res://assets/models/weapons-pack/SubmachineGun_05.obj"
+dest_files=["res://.godot/imported/SubmachineGun_05.obj-58610c9508c413f2225f6d46f44e474f.mesh", "res://.godot/imported/SubmachineGun_05.obj-58610c9508c413f2225f6d46f44e474f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

@@ -1,0 +1,1057 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_opaque"]
+bg_color = Color(0.042, 0.052, 0.072, 0.94)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.416, 0, 0.85)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 22.0
+content_margin_top = 20.0
+content_margin_right = 22.0
+content_margin_bottom = 20.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn"]
+bg_color = Color(0.065, 0.082, 0.112, 0.86)
+border_width_left = 3
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.14)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_primary"]
+bg_color = Color(0.92, 0.31, 0.02, 1)
+border_width_left = 4
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.68, 0.32, 0.95)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dossier"]
+bg_color = Color(0.04, 0.05, 0.07, 0.80)
+border_width_left = 3
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.416, 0, 0.88)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 14.0
+content_margin_top = 11.0
+content_margin_right = 14.0
+content_margin_bottom = 11.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topnav"]
+bg_color = Color(0.032, 0.04, 0.056, 0.88)
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.12)
+content_margin_left = 14.0
+content_margin_top = 7.0
+content_margin_right = 14.0
+content_margin_bottom = 7.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_navtab"]
+bg_color = Color(0.06, 0.075, 0.10, 0.0)
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.0)
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_operator"]
+bg_color = Color(0.055, 0.068, 0.095, 0.86)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.15)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 12.0
+content_margin_bottom = 5.0
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="MenuRoot" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="OpaqueBg" type="ColorRect" parent="MenuRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.025, 0.032, 0.045, 1)
+
+[node name="LobbyDioramaHost" type="Control" parent="MenuRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="MenuScrimOverlay" type="ColorRect" parent="MenuRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.028, 0.04, 0.42)
+
+[node name="TopNavBar" type="PanelContainer" parent="MenuRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 58.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_topnav")
+
+[node name="NavHBox" type="HBoxContainer" parent="MenuRoot/TopNavBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BrandRow" type="HBoxContainer" parent="MenuRoot/TopNavBar/NavHBox"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="BrandText" type="VBoxContainer" parent="MenuRoot/TopNavBar/NavHBox/BrandRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="BrandMain" type="Label" parent="MenuRoot/TopNavBar/NavHBox/BrandRow/BrandText"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
+theme_override_font_sizes/font_size = 12
+text = "GRUPO 935"
+
+[node name="BrandSub" type="Label" parent="MenuRoot/TopNavBar/NavHBox/BrandRow/BrandText"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.416, 0, 1)
+theme_override_font_sizes/font_size = 9
+text = "ZOMBIES"
+
+[node name="NavTabs" type="HBoxContainer" parent="MenuRoot/TopNavBar/NavHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="TabOpsBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "OPERAÇÕES"
+
+[node name="InventoryBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "INVENTÁRIO 3D"
+
+[node name="ShopBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "LOJA"
+
+[node name="MarketBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "MERCADO"
+
+[node name="ProgressBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "PASSE"
+
+[node name="ServerLoginBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "CO-OP"
+
+[node name="SdkBtn" type="Button" parent="MenuRoot/TopNavBar/NavHBox/NavTabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+theme_override_styles/normal = SubResource("StyleBoxFlat_navtab")
+text = "MODS"
+
+[node name="OperatorCard" type="PanelContainer" parent="MenuRoot/TopNavBar/NavHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_operator")
+
+[node name="OpHBox" type="HBoxContainer" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="OpUserBox" type="VBoxContainer" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="OpStatusRow" type="HBoxContainer" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox/OpUserBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="OpDot" type="ColorRect" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox/OpUserBox/OpStatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(7, 7)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.58, 0.64, 0.72, 1)
+
+[node name="OpUserLabel" type="Label" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox/OpUserBox/OpStatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 1)
+theme_override_font_sizes/font_size = 10
+text = "OFFLINE"
+
+[node name="OpXpBarBg" type="ColorRect" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox/OpUserBox"]
+custom_minimum_size = Vector2(64, 3)
+layout_mode = 2
+color = Color(1, 1, 1, 0.14)
+
+[node name="OpXpBarFill" type="ColorRect" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox/OpUserBox/OpXpBarBg"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 20.0
+color = Color(1, 0.416, 0, 1)
+
+[node name="MenuStatsLabel" type="Label" parent="MenuRoot/TopNavBar/NavHBox/OperatorCard/OpHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.98, 0.75, 0.14, 1)
+theme_override_font_sizes/font_size = 11
+text = "150 MOEDAS  •  R0  •  NV 1"
+horizontal_alignment = 2
+
+[node name="HeroLeft" type="VBoxContainer" parent="MenuRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = 80.0
+offset_right = 478.0
+offset_bottom = -64.0
+theme_override_constants/separation = 11
+
+[node name="TitleHeader" type="Control" parent="MenuRoot/HeroLeft"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TitleVBox" type="VBoxContainer" parent="MenuRoot/HeroLeft/TitleHeader"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Kicker" type="Label" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.416, 0, 1)
+theme_override_font_sizes/font_size = 11
+text = "OPERAÇÃO TÁTICA DE SOBREVIVÊNCIA // GRUPO 935"
+
+[node name="LogoRow" type="HBoxContainer" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleCod" type="Label" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox/LogoRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 3
+theme_override_font_sizes/font_size = 44
+text = "COD"
+
+[node name="TitleZombies" type="Label" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox/LogoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.36, 0.08, 1)
+theme_override_colors/font_shadow_color = Color(0.35, 0.04, 0.02, 0.85)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 3
+theme_override_font_sizes/font_size = 44
+text = "ZOMBIES"
+
+[node name="LogoLine" type="ColorRect" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+color = Color(1, 0.416, 0, 0.55)
+
+[node name="MapDossierCard" type="PanelContainer" parent="MenuRoot/HeroLeft"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_dossier")
+
+[node name="DossierVBox" type="VBoxContainer" parent="MenuRoot/HeroLeft/MapDossierCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SubTitle" type="Label" parent="MenuRoot/HeroLeft/MapDossierCard/DossierVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.48, 0.12, 1)
+theme_override_font_sizes/font_size = 18
+text = "HOSPITAL ABANDONADO — ALA 935"
+
+[node name="Divider" type="ColorRect" parent="MenuRoot/HeroLeft/MapDossierCard/DossierVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(1, 0.416, 0, 0.38)
+
+[node name="Desc" type="Label" parent="MenuRoot/HeroLeft/MapDossierCard/DossierVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.80, 0.85, 0.91, 1)
+theme_override_font_sizes/font_size = 12
+text = "Recepção noturna assombrada, enfermaria PSX oeste, ala cirúrgica leste e corredor do necrotério."
+autowrap_mode = 3
+
+[node name="MapTagsRow" type="HBoxContainer" parent="MenuRoot/HeroLeft/MapDossierCard/DossierVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MapLabel" type="Label" parent="MenuRoot/HeroLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.66, 0.76, 1)
+theme_override_font_sizes/font_size = 11
+text = "SETOR DE OPERAÇÃO SELECIONADO:"
+
+[node name="MapSelectorHBox" type="GridContainer" parent="MenuRoot/HeroLeft"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="MapHospitalBtn" type="Button" parent="MenuRoot/HeroLeft/MapSelectorHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+alignment = 0
+text = "SETOR 01 // ALA 935
+HOSPITAL ABANDONADO"
+
+[node name="MapEscolaBtn" type="Button" parent="MenuRoot/HeroLeft/MapSelectorHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.64, 0.70, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+alignment = 0
+text = "SETOR 02 // CAMPUS
+ESCOLA ABANDONADA"
+
+[node name="MapTacosBtn" type="Button" parent="MenuRoot/HeroLeft/MapSelectorHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.64, 0.70, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+alignment = 0
+text = "SETOR 03 // DISTRITO
+TAQUERIA EL MUERTO"
+
+[node name="MapMetroBtn" type="Button" parent="MenuRoot/HeroLeft/MapSelectorHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.64, 0.70, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+alignment = 0
+text = "SETOR 04 // SUBSOLO
+ESTAÇÃO METRÔ PSX"
+
+[node name="PlayBtn" type="Button" parent="MenuRoot/HeroLeft"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "INICIAR OPERAÇÃO — HOSPITAL ABANDONADO"
+
+[node name="BottomFooter" type="HBoxContainer" parent="MenuRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = -52.0
+offset_right = -30.0
+offset_bottom = -16.0
+theme_override_constants/separation = 10
+
+[node name="FooterActions" type="HBoxContainer" parent="MenuRoot/BottomFooter"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ControlsBtn" type="Button" parent="MenuRoot/BottomFooter/FooterActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(162, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "CONTROLES [F1]"
+
+[node name="SettingsBtn" type="Button" parent="MenuRoot/BottomFooter/FooterActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "CONFIGS"
+
+[node name="QuitBtn" type="Button" parent="MenuRoot/BottomFooter/FooterActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "SAIR"
+
+[node name="FooterSpacer" type="Control" parent="MenuRoot/BottomFooter"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BuildWatermark" type="Label" parent="MenuRoot/BottomFooter"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.84, 0.89, 0.96, 0.94)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.92)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 11
+text = "GRUPO 935 // BUILD 1.0  •  GODOT 4.7 GDSCRIPT"
+horizontal_alignment = 2
+
+[node name="ShopOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="VBox" type="VBoxContainer" parent="ShopOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="ShopOverlay/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ShopTitleLabel" type="Label" parent="ShopOverlay/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+text = "ARSENAL // CAIXAS & SKINS"
+
+[node name="ShopWalletLabel" type="Label" parent="ShopOverlay/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.75, 0.14, 1)
+theme_override_font_sizes/font_size = 16
+text = "0 MOEDAS"
+
+[node name="CloseShopBtn" type="Button" parent="ShopOverlay/VBox/Header"]
+custom_minimum_size = Vector2(130, 34)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "VOLTAR [ESC]"
+
+[node name="Tabs" type="HBoxContainer" parent="ShopOverlay/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TabCratesBtn" type="Button" parent="ShopOverlay/VBox/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 36)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "CAIXAS"
+
+[node name="TabWeaponsBtn" type="Button" parent="ShopOverlay/VBox/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(198, 36)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "SKINS & RARIDADES"
+
+[node name="ShopFilterBar" type="VBoxContainer" parent="ShopOverlay/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CrateInspectorBox" type="VBoxContainer" parent="ShopOverlay/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="Scroll" type="ScrollContainer" parent="ShopOverlay/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ShopGrid" type="GridContainer" parent="ShopOverlay/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 4
+
+[node name="AuthOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -220.0
+offset_right = 310.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="AuthVBox" type="VBoxContainer" parent="AuthOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MarketOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 32.0
+offset_top = 24.0
+offset_right = -32.0
+offset_bottom = -24.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="MarketVBox" type="VBoxContainer" parent="MarketOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ProgressionOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = -20.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="ProgressionVBox" type="VBoxContainer" parent="ProgressionOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InventoryOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = -14.0
+offset_bottom = -12.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="InventoryVBox" type="VBoxContainer" parent="InventoryOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoomsOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = -18.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="RoomsVBox" type="VBoxContainer" parent="RoomsOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SdkOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = -18.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="SdkVBox" type="VBoxContainer" parent="SdkOverlay"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModalBackdrop" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.03, 0.06, 0.72)
+
+[node name="ControlsOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -290.0
+offset_top = -220.0
+offset_right = 290.0
+offset_bottom = 220.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="VBox" type="VBoxContainer" parent="ControlsOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="ControlsOverlay/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "CONTROLES DO JOGO"
+
+[node name="Text" type="Label" parent="ControlsOverlay/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "W A S D — Movimentar  |  SHIFT — Correr (Stamina)
+C / CTRL — Agachar / Slide Tático (correndo)
+ESPAÇO — Pular
+MOUSE ESQUERDO — Atirar  |  MOUSE DIREITO — Mirar (ADS)
+F — Facada Melee (+$130)  |  I — Inspecionar Arma  |  TAB — Placar
+R — Recarregar (Recarga Tática mais rápida)
+E — Portas / Arma Parede / Perks / Caixa / PaP / Segurar Reparar Janela (+10 pts) / Segurar 5s p/ Reviver
+H — Usar Medi-Shot  |  G — Jogar Granada  |  V — Câmera 1ª / 3ª Pessoa
+1 / 2 / Q / Scroll Mouse — Trocar entre as 2 armas  |  ESC — Pausar / Fechar Menus"
+
+[node name="CloseBtn" type="Button" parent="ControlsOverlay/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "ENTENDI"
+
+[node name="SettingsOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -290.0
+offset_right = 320.0
+offset_bottom = 290.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="VBox" type="VBoxContainer" parent="SettingsOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "CONFIGURAÇÕES (CONTROLES, GRÁFICOS & ÁUDIO)"
+
+[node name="SecControls" type="Label" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 13
+text = "CONTROLES"
+
+[node name="SensLbl" type="Label" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Sensibilidade do Mouse: 2.2"
+
+[node name="SensSlider" type="HSlider" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 0.8
+max_value = 6.0
+step = 0.1
+value = 2.2
+
+[node name="InvertYCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Inverter Eixo Y do Mouse"
+
+[node name="SecGraphics" type="Label" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.75, 0.14, 1)
+theme_override_font_sizes/font_size = 13
+text = "GRÁFICOS & DESEMPENHO (UPSCALE / CULLING)"
+
+[node name="FovLbl" type="Label" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Campo de Visão (FOV): 78°"
+
+[node name="FovSlider" type="HSlider" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 65.0
+max_value = 105.0
+step = 1.0
+value = 78.0
+
+[node name="UpscaleLbl" type="Label" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Escala 3D (Upscale / FSR): 75% (Equilibrado)"
+
+[node name="UpscaleSlider" type="HSlider" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 50.0
+max_value = 100.0
+step = 5.0
+value = 75.0
+
+[node name="QualityRow" type="HBoxContainer" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="QualityLbl" type="Label" parent="SettingsOverlay/VBox/QualityRow"]
+layout_mode = 2
+text = "Qualidade & Distância:"
+
+[node name="QualityOption" type="OptionButton" parent="SettingsOverlay/VBox/QualityRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ShowFpsCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Mostrar Contador de FPS e Escala na Tela"
+
+[node name="SecAudio" type="Label" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.29, 0.87, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+text = "ÁUDIO"
+
+[node name="VolLbl" type="Label" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Volume Geral (SFX): 85%"
+
+[node name="VolumeSlider" type="HSlider" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 0.0
+max_value = 100.0
+step = 1.0
+value = 85.0
+
+[node name="MuteAudioCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Silenciar Áudio (Mudo)"
+
+[node name="ActionsRow" type="HBoxContainer" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ResetSettingsBtn" type="Button" parent="SettingsOverlay/VBox/ActionsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "PADRÃO"
+
+[node name="CancelSettingsBtn" type="Button" parent="SettingsOverlay/VBox/ActionsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "CANCELAR"
+
+[node name="SaveSettingsBtn" type="Button" parent="SettingsOverlay/VBox/ActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "SALVAR E VOLTAR"
+
+[node name="PauseOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -225.0
+offset_top = -185.0
+offset_right = 225.0
+offset_bottom = 185.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="VBox" type="VBoxContainer" parent="PauseOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="PauseOverlay/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "JOGO PAUSADO"
+horizontal_alignment = 1
+
+[node name="ResumeBtn" type="Button" parent="PauseOverlay/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "CONTINUAR"
+
+[node name="PauseControlsBtn" type="Button" parent="PauseOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "CONTROLES"
+
+[node name="PauseSettingsBtn" type="Button" parent="PauseOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "CONFIGURAÇÕES"
+
+[node name="MenuBtn" type="Button" parent="PauseOverlay/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "VOLTAR AO MENU PRINCIPAL"
+
+[node name="GameOverOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -220.0
+offset_right = 280.0
+offset_bottom = 220.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="VBox" type="VBoxContainer" parent="GameOverOverlay"]
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="Title" type="Label" parent="GameOverOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.25, 0.25, 1)
+theme_override_font_sizes/font_size = 32
+text = "VOCÊ CAIU"
+horizontal_alignment = 1
+
+[node name="GameOverStatsLabel" type="Label" parent="GameOverOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "ROUND ALCANÇADO: 1"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryBtn" type="Button" parent="GameOverOverlay/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_primary")
+text = "JOGAR NOVAMENTE"
+
+[node name="QuickRow" type="HBoxContainer" parent="GameOverOverlay/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GameOverShopBtn" type="Button" parent="GameOverOverlay/VBox/QuickRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "LOJA DE SKINS"
+
+[node name="GameOverProgBtn" type="Button" parent="GameOverOverlay/VBox/QuickRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "PROGRESSÃO"
+
+[node name="MenuBtn" type="Button" parent="GameOverOverlay/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn")
+text = "MENU PRINCIPAL"
+
+[node name="LoadingOverlay" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
+
+[node name="CenterVBox" type="VBoxContainer" parent="LoadingOverlay"]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+theme_override_constants/separation = 14
+
+[node name="LoadingTitle" type="Label" parent="LoadingOverlay/CenterVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.976, 0.451, 0.086, 1)
+theme_override_font_sizes/font_size = 30
+text = "DER RIESE — FÁBRICA 935"
+horizontal_alignment = 1
+
+[node name="LoadingStatusLabel" type="Label" parent="LoadingOverlay/CenterVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Carregando mapa 3D..."
+horizontal_alignment = 1
+
+[node name="LoadingProgressBar" type="ProgressBar" parent="LoadingOverlay/CenterVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(460, 24)
+layout_mode = 2
+value = 0.0
+
+[connection signal="pressed" from="MenuRoot/HeroLeft/MapSelectorHBox/MapHospitalBtn" to="." method="_on_map_hospital_pressed"]
+[connection signal="pressed" from="MenuRoot/HeroLeft/MapSelectorHBox/MapEscolaBtn" to="." method="_on_map_escola_pressed"]
+[connection signal="pressed" from="MenuRoot/HeroLeft/MapSelectorHBox/MapTacosBtn" to="." method="_on_map_tacos_pressed"]
+[connection signal="pressed" from="MenuRoot/HeroLeft/MapSelectorHBox/MapMetroBtn" to="." method="_on_map_metro_pressed"]
+[connection signal="pressed" from="MenuRoot/HeroLeft/PlayBtn" to="." method="_on_play_pressed"]
+[connection signal="pressed" from="MenuRoot/TopNavBar/NavHBox/NavTabs/ShopBtn" to="." method="_on_shop_pressed"]
+[connection signal="pressed" from="MenuRoot/BottomFooter/FooterActions/ControlsBtn" to="." method="_on_controls_pressed"]
+[connection signal="pressed" from="MenuRoot/BottomFooter/FooterActions/SettingsBtn" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="MenuRoot/BottomFooter/FooterActions/QuitBtn" to="." method="_on_quit_pressed"]
+[connection signal="pressed" from="ShopOverlay/VBox/Tabs/TabWeaponsBtn" to="." method="_on_tab_weapons_pressed"]
+[connection signal="pressed" from="ShopOverlay/VBox/Header/CloseShopBtn" to="." method="_on_close_shop_pressed"]
+[connection signal="pressed" from="ControlsOverlay/VBox/CloseBtn" to="." method="_on_close_controls_pressed"]
+[connection signal="pressed" from="SettingsOverlay/VBox/ActionsRow/SaveSettingsBtn" to="." method="_on_close_settings_pressed"]
+[connection signal="pressed" from="PauseOverlay/VBox/ResumeBtn" to="." method="_on_resume_pressed"]
+[connection signal="pressed" from="PauseOverlay/VBox/MenuBtn" to="." method="_on_back_to_menu_pressed"]
+[connection signal="pressed" from="GameOverOverlay/VBox/RetryBtn" to="." method="_on_retry_pressed"]
+[connection signal="pressed" from="GameOverOverlay/VBox/MenuBtn" to="." method="_on_back_to_menu_pressed"]
