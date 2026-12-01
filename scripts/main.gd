@@ -184,7 +184,11 @@ var inspector_3d: WeaponInspector3D = null
 var _lobby_diorama: LobbyDioramaScript = null
 var _map_card_refs: Dictionary = {}
 var _market_tab_icon: TacticalIconScript = null
+var _progress_tab_icon: TacticalIconScript = null
 var _coop_tab_icon: TacticalIconScript = null
+var _solo_mode_btn: Button = null
+var _online_mode_btn: Button = null
+var _online_mode_icon: TacticalIconScript = null
 var _cta_pulse_tween: Tween = null
 var _menu_entrance_tween: Tween = null
 var _map_select_silent: bool = true
@@ -512,7 +516,7 @@ func _init_aaa_main_menu() -> void:
 	_style_nav_tab(inventory_btn, "inventory", false)
 	_style_nav_tab(shop_btn, "crate", false)
 	_market_tab_icon = _style_nav_tab(market_btn, "lock", false)
-	_style_nav_tab(progress_btn, "progress", false)
+	_progress_tab_icon = _style_nav_tab(progress_btn, "lock", false)
 	_coop_tab_icon = _style_nav_tab(server_login_btn, "coop", false)
 	_style_nav_tab(sdk_btn, "sdk", false)
 
@@ -606,6 +610,72 @@ func _init_aaa_main_menu() -> void:
 			_cta_pulse_tween = create_tween().set_loops()
 			_cta_pulse_tween.tween_property(sb_dup, "border_color", Color(1.0, 0.78, 0.40, 1.0), 1.1).set_trans(Tween.TRANS_SINE)
 			_cta_pulse_tween.tween_property(sb_dup, "border_color", Color(1.0, 0.42, 0.05, 0.78), 1.1).set_trans(Tween.TRANS_SINE)
+
+	# 7b. Quick Mode Selector Row (MODO SOLO vs MULTIPLAYER ONLINE) directly below INICIAR OPERAÇÃO
+	var hero_left := get_node_or_null("MenuRoot/HeroLeft") as VBoxContainer
+	if hero_left != null and is_instance_valid(play_btn) and hero_left.get_node_or_null("ModeSelectorHBox") == null:
+		var mode_hb := HBoxContainer.new()
+		mode_hb.name = "ModeSelectorHBox"
+		mode_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode_hb.add_theme_constant_override("separation", 10)
+		hero_left.add_child(mode_hb)
+		hero_left.move_child(mode_hb, play_btn.get_index() + 1)
+
+		_solo_mode_btn = Button.new()
+		_solo_mode_btn.name = "SoloModeBtn"
+		_solo_mode_btn.text = "MODO SOLO"
+		_solo_mode_btn.tooltip_text = "Jogar solo/offline imediatamente sem precisar de login."
+		_solo_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_solo_mode_btn.custom_minimum_size = Vector2(0, 44)
+		_solo_mode_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_solo_mode_btn.add_theme_font_size_override("font_size", 13)
+		var sb_solo := StyleBoxFlat.new()
+		sb_solo.bg_color = Color(0.055, 0.068, 0.095, 0.86)
+		sb_solo.border_color = Color("#FF7A1A")
+		sb_solo.set_border_width_all(1)
+		sb_solo.border_width_left = 3
+		sb_solo.set_corner_radius_all(3)
+		sb_solo.set_content_margin_all(10)
+		var sb_solo_h := sb_solo.duplicate() as StyleBoxFlat
+		sb_solo_h.bg_color = Color(0.14, 0.09, 0.05, 0.92)
+		sb_solo_h.border_color = Color("#FFA94D")
+		_solo_mode_btn.add_theme_stylebox_override("normal", sb_solo)
+		_solo_mode_btn.add_theme_stylebox_override("hover", sb_solo_h)
+		_solo_mode_btn.add_theme_stylebox_override("pressed", sb_solo_h)
+		_solo_mode_btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+		_solo_mode_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		_attach_btn_icon(_solo_mode_btn, "play", Color("#FF8A00"), Color("#FDE68A"), Vector2(14, 14), 10.0)
+		_solo_mode_btn.pressed.connect(_on_play_pressed)
+		mode_hb.add_child(_solo_mode_btn)
+		_bind_aaa_hover(_solo_mode_btn, Vector2(0.0, -2.0), 1.018, false)
+
+		_online_mode_btn = Button.new()
+		_online_mode_btn.name = "OnlineModeBtn"
+		_online_mode_btn.text = "MULTIPLAYER ONLINE"
+		_online_mode_btn.tooltip_text = "Conta Supabase obrigatória: Co-op Online, Mercado P2P e Passe de Batalha."
+		_online_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_online_mode_btn.custom_minimum_size = Vector2(0, 44)
+		_online_mode_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_online_mode_btn.add_theme_font_size_override("font_size", 13)
+		var sb_on := StyleBoxFlat.new()
+		sb_on.bg_color = Color(0.045, 0.075, 0.115, 0.88)
+		sb_on.border_color = Color("#38BDF8")
+		sb_on.set_border_width_all(1)
+		sb_on.border_width_left = 3
+		sb_on.set_corner_radius_all(3)
+		sb_on.set_content_margin_all(10)
+		var sb_on_h := sb_on.duplicate() as StyleBoxFlat
+		sb_on_h.bg_color = Color(0.07, 0.14, 0.22, 0.94)
+		sb_on_h.border_color = Color("#7DD3FC")
+		_online_mode_btn.add_theme_stylebox_override("normal", sb_on)
+		_online_mode_btn.add_theme_stylebox_override("hover", sb_on_h)
+		_online_mode_btn.add_theme_stylebox_override("pressed", sb_on_h)
+		_online_mode_btn.add_theme_color_override("font_color", Color("#E0F2FE"))
+		_online_mode_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		_online_mode_icon = _attach_btn_icon(_online_mode_btn, "coop", Color("#38BDF8"), Color("#22C55E"), Vector2(15, 15), 10.0)
+		_online_mode_btn.pressed.connect(_on_server_login_pressed)
+		mode_hb.add_child(_online_mode_btn)
+		_bind_aaa_hover(_online_mode_btn, Vector2(0.0, -2.0), 1.018, false)
 
 	# 8. Footer Utility Buttons
 	_attach_btn_icon(controls_btn, "controls", Color("#E2E8F0"), Color("#FF6A00"), Vector2(15, 15))
@@ -1420,8 +1490,15 @@ func _refresh_account_badges() -> void:
 	if is_instance_valid(_market_tab_icon):
 		_market_tab_icon.icon_kind = "market" if logged else "lock"
 		_market_tab_icon.accent_color = Color("#FF6A00") if logged else Color("#94A3B8")
+	if is_instance_valid(_progress_tab_icon):
+		_progress_tab_icon.icon_kind = "progress" if logged else "lock"
+		_progress_tab_icon.accent_color = Color("#FF6A00") if logged else Color("#94A3B8")
 	if is_instance_valid(_coop_tab_icon):
 		_coop_tab_icon.accent_color = Color("#22C55E") if logged else Color("#FF6A00")
+	if is_instance_valid(_online_mode_icon):
+		_online_mode_icon.icon_color = Color("#22C55E") if logged else Color("#38BDF8")
+	if is_instance_valid(_online_mode_btn):
+		_online_mode_btn.text = "MULTIPLAYER ONLINE • CO-OP" if logged else "MULTIPLAYER ONLINE"
 	if is_instance_valid(op_dot):
 		op_dot.color = Color("#22C55E") if logged else Color("#FF6A00")
 	if is_instance_valid(op_user_lbl):
@@ -1467,14 +1544,32 @@ func _on_auth_login(user_txt: String, pass_txt: String) -> void:
 		_refresh_account_badges()
 		if _auth_after_target == "rooms":
 			await _open_rooms_view()
+		elif _auth_after_target == "progression":
+			_on_progression_pressed()
 		else:
 			await _open_market_view("buy")
 	else:
 		AudioSynth.play_purchase(false)
 		_open_auth_modal(str(res.get("error", "Falha ao entrar no servidor.")), true)
 
-func _on_auth_register(user_txt: String, pass_txt: String) -> void:
-	var res: Dictionary = await MarketService.register(user_txt, pass_txt)
+func _on_auth_register(user_txt: String, pass_txt: String, confirm_txt: String = "") -> void:
+	if user_txt.strip_edges().length() < 3:
+		AudioSynth.play_purchase(false)
+		_open_auth_modal("Nickname precisa ter pelo menos 3 caracteres.", true)
+		return
+	if pass_txt.length() < 4:
+		AudioSynth.play_purchase(false)
+		_open_auth_modal("Senha precisa ter pelo menos 4 caracteres.", true)
+		return
+	if confirm_txt == "":
+		AudioSynth.play_purchase(false)
+		_open_auth_modal("Preencha o campo 'Confirmar Senha' para criar sua conta.", true)
+		return
+	if pass_txt != confirm_txt:
+		AudioSynth.play_purchase(false)
+		_open_auth_modal("As senhas não conferem. Digite a mesma senha nos dois campos.", true)
+		return
+	var res: Dictionary = await MarketService.register(user_txt, pass_txt, confirm_txt)
 	if not auth_overlay.visible:
 		return
 	if bool(res.get("ok", false)):
@@ -1482,6 +1577,8 @@ func _on_auth_register(user_txt: String, pass_txt: String) -> void:
 		_refresh_account_badges()
 		if _auth_after_target == "rooms":
 			await _open_rooms_view()
+		elif _auth_after_target == "progression":
+			_on_progression_pressed()
 		else:
 			await _open_market_view("buy")
 	else:
@@ -1948,6 +2045,11 @@ func _on_market_close() -> void:
 	_show_main_menu()
 
 func _on_progression_pressed() -> void:
+	if not MarketService.is_logged_in():
+		progression_overlay.visible = false
+		_auth_after_target = "progression"
+		_open_auth_modal("Acesso bloqueado: faça login na sua conta Supabase para acessar o Passe de Batalha e Missões.", true)
+		return
 	_set_menu_active(false)
 	shop_overlay.visible = false
 	auth_overlay.visible = false

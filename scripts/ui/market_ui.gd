@@ -552,13 +552,13 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	root.add_child(hdr_hb)
 	hdr_hb.add_child(_icon("lock", Color("#F8FAFC"), COL_GOLD, Vector2(20, 20)))
 	var hdr := Label.new()
-	hdr.text = "LOGIN NO SERVIDOR — MERCADO P2P"
+	hdr.text = "CONTA ONLINE — CODY ZOMBIES"
 	hdr.add_theme_font_size_override("font_size", 20)
 	hdr.add_theme_color_override("font_color", Color("#F8FAFC"))
 	hdr_hb.add_child(hdr)
 
 	var sub := Label.new()
-	sub.text = "Entre com sua conta para negociar skins 3D com outros jogadores.\nModo ativo: %s" % ("Servidor Online (HTTP)" if MarketService.server_mode == "online_http" else "Servidor Local Compartilhado (P2P)")
+	sub.text = "Entre ou crie sua conta (salva no Supabase) para acessar Multiplayer Online (Co-op), Mercado P2P e Passe de Batalha.\nModo ativo: %s" % ("Supabase Cloud (Online)" if MarketService.server_mode == "online_http" else "Servidor Local Compartilhado")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sub.add_theme_color_override("font_color", Color("#94A3B8"))
@@ -566,19 +566,19 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	root.add_child(sub)
 
 	var user_lbl := Label.new()
-	user_lbl.text = "Usuário (@nick — mín. 3 caracteres):"
+	user_lbl.text = "Nickname (mín. 3 caracteres):"
 	user_lbl.add_theme_font_size_override("font_size", 12)
 	user_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	root.add_child(user_lbl)
 	var user_edit := LineEdit.new()
 	user_edit.name = "AuthUserInput"
 	user_edit.placeholder_text = "Ex: Aquino"
-	user_edit.custom_minimum_size = Vector2(0, 38)
+	user_edit.custom_minimum_size = Vector2(0, 36)
 	_style_input(user_edit)
 	root.add_child(user_edit)
 
 	var pw_lbl := Label.new()
-	pw_lbl.text = "Senha (mín. 3 caracteres):"
+	pw_lbl.text = "Senha (mín. 4 caracteres):"
 	pw_lbl.add_theme_font_size_override("font_size", 12)
 	pw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	root.add_child(pw_lbl)
@@ -586,9 +586,22 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	pw_edit.name = "AuthPassInput"
 	pw_edit.placeholder_text = "Digite sua senha..."
 	pw_edit.secret = true
-	pw_edit.custom_minimum_size = Vector2(0, 38)
+	pw_edit.custom_minimum_size = Vector2(0, 36)
 	_style_input(pw_edit)
 	root.add_child(pw_edit)
+
+	var cpw_lbl := Label.new()
+	cpw_lbl.text = "Confirmar Senha (obrigatório ao criar conta):"
+	cpw_lbl.add_theme_font_size_override("font_size", 12)
+	cpw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	root.add_child(cpw_lbl)
+	var cpw_edit := LineEdit.new()
+	cpw_edit.name = "AuthConfirmPassInput"
+	cpw_edit.placeholder_text = "Repita sua senha para criar conta..."
+	cpw_edit.secret = true
+	cpw_edit.custom_minimum_size = Vector2(0, 36)
+	_style_input(cpw_edit)
+	root.add_child(cpw_edit)
 
 	if status_msg != "":
 		var st := Label.new()
@@ -611,13 +624,14 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	row.add_child(login_btn)
 	user_edit.text_submitted.connect(func(_t: String): pw_edit.grab_focus())
 	pw_edit.text_submitted.connect(func(_t: String): on_login.call(user_edit.text, pw_edit.text))
+	cpw_edit.text_submitted.connect(func(_t: String): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
 
 	var reg_btn := Button.new()
 	reg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reg_btn.custom_minimum_size = Vector2(0, 40)
 	_style_btn(reg_btn, Color("#1E3A5F"), Color("#3B82F6"), Color.WHITE)
 	_icon_btn_row(reg_btn, "operator", Color.WHITE, Color("#93C5FD"), "CRIAR CONTA", 13, Vector2(16, 16), 6)
-	reg_btn.pressed.connect(func(): on_register.call(user_edit.text, pw_edit.text))
+	reg_btn.pressed.connect(func(): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
 	row.add_child(reg_btn)
 
 	var cancel_btn := Button.new()

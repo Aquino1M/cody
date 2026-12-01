@@ -101,6 +101,10 @@ func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe
 	var text := raw_body.get_string_from_utf8()
 	var parsed = JSON.parse_string(text)
 	if typeof(parsed) == TYPE_DICTIONARY:
+		if code == 404 and str(parsed.get("code", "")) == "NOT_FOUND":
+			if DisplayServer.get_name() == "headless":
+				return {"_offline": true}
+			return {"ok": false, "error": "Backend Supabase (cody-api) ainda não publicado. Execute supabase\\deploy_supabase.ps1 para ativar contas na nuvem."}
 		return parsed
 	return {"ok": false, "error": "Resposta inválida (%d)" % code}
 
@@ -179,18 +183,31 @@ func _apply_server_wallet(srv_user: Dictionary) -> void:
 	if local_delta != 0:
 		await sync_wallet_to_server()
 
-func register(raw_user: String, password: String) -> Dictionary:
+func register(raw_user: String, password: String, confirm_password: String = "") -> Dictionary:
 	if _http_busy:
 		return {"ok": false, "error": "Operação em andamento, aguarde."}
-	_http_busy = true
 	var uname := raw_user.strip_edges().to_lower()
-	var payload := {"username": raw_user, "display_name": raw_user.strip_edges(), "password": password, "local_coins": int(GameData.save_data["coins"])}
+	if uname.length() < 3:
+		return {"ok": false, "error": "Nickname precisa ter pelo menos 3 caracteres."}
+	if password.length() < 4:
+		return {"ok": false, "error": "Senha precisa ter pelo menos 4 caracteres."}
+	if confirm_password != "" and confirm_password != password:
+		return {"ok": false, "error": "As senhas não conferem."}
+	_http_busy = true
+	var payload := {
+		"username": raw_user,
+		"display_name": raw_user.strip_edges(),
+		"password": password,
+		"confirm_password": confirm_password if confirm_password != "" else password,
+		"coins": int(GameData.save_data["coins"]),
+		"local_coins": int(GameData.save_data["coins"]),
+	}
 	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/auth/register", payload)
 	if resp.has("_offline"):
 		server_mode = "local_node"
-		if uname.length() < 3 or password.length() < 3:
+		if uname.length() < 3 or password.length() < 4:
 			_http_busy = false
-			return {"ok": false, "error": "Usuário e senha precisam de pelo menos 3 caracteres."}
+			return {"ok": false, "error": "Nickname (mín. 3) e senha (mín. 4) inválidos."}
 		var db := _load_local_db()
 		var users: Dictionary = db["users"]
 		if users.has(uname):

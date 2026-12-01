@@ -98,12 +98,16 @@ Deno.serve(async (req: Request) => {
     const rawUser = String(body.username ?? "").trim().toLowerCase();
     const display = String(body.display_name ?? rawUser).trim().slice(0, 24) || rawUser;
     const password = String(body.password ?? "");
-    const startCoins = Math.max(0, Number(body.coins ?? 500));
+    const confirmPassword = body.confirm_password !== undefined ? String(body.confirm_password) : password;
+    const startCoins = Math.max(0, Number(body.coins ?? body.local_coins ?? 500));
     if (rawUser.length < 3 || rawUser.length > 20 || !/^[a-z0-9_.-]+$/.test(rawUser)) {
-      return json({ ok: false, error: "Usuário deve ter 3-20 caracteres (letras, números, _ . -)." }, 400);
+      return json({ ok: false, error: "Nickname deve ter 3-20 caracteres (letras, números, _ . -)." }, 400);
     }
     if (password.length < 4) {
       return json({ ok: false, error: "Senha precisa ter pelo menos 4 caracteres." }, 400);
+    }
+    if (confirmPassword !== password) {
+      return json({ ok: false, error: "As senhas não conferem." }, 400);
     }
     const { data: existing } = await sb.from("cz_users").select("username").eq("username", rawUser).maybeSingle();
     if (existing) return json({ ok: false, error: "Usuário já existe." }, 409);

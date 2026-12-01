@@ -980,6 +980,15 @@ func _run_checks() -> void:
 	if main.market_overlay.visible or not main.auth_overlay.visible:
 		await _fail("Security gate failed: unauthenticated player entered Market!")
 		return
+	main._on_progression_pressed()
+	await process_frame
+	if main.progression_overlay.visible or not main.auth_overlay.visible:
+		await _fail("Security gate failed: unauthenticated player entered Battle Pass!")
+		return
+	var bad_confirm: Dictionary = await mkt.register("mismatch_u", "1234", "9999")
+	if bool(bad_confirm.get("ok", false)):
+		await _fail("Security gate failed: mismatched confirm_password was accepted!")
+		return
 	var ns := root.get_node("NetService")
 	var unauth_room: Dictionary = await ns.create_room("SalaTeste", "hospital", false, 4)
 	if bool(unauth_room.get("ok", false)):
