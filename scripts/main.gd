@@ -189,6 +189,8 @@ var _coop_tab_icon: TacticalIconScript = null
 var _solo_mode_btn: Button = null
 var _online_mode_btn: Button = null
 var _online_mode_icon: TacticalIconScript = null
+var _was_mouse_captured: bool = false
+var _pointer_lock_banner: PanelContainer = null
 var _cta_pulse_tween: Tween = null
 var _menu_entrance_tween: Tween = null
 var _map_select_silent: bool = true
@@ -323,7 +325,70 @@ func _ensure_inspector() -> WeaponInspector3D:
 	)
 	return inspector_3d
 
+func _can_capture_gameplay_mouse() -> bool:
+	return in_match and not _launching_match and not get_tree().paused \
+		and not pause_overlay.visible and not gameover_overlay.visible \
+		and not shop_overlay.visible and not settings_overlay.visible \
+		and not controls_overlay.visible and not loading_overlay.visible
+
+func _ensure_pointer_lock_banner() -> void:
+	if is_instance_valid(_pointer_lock_banner):
+		return
+	var p := PanelContainer.new()
+	p.name = "PointerLockBanner"
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.anchor_top = 0.16
+	p.anchor_bottom = 0.16
+	p.offset_left = -260.0
+	p.offset_right = 260.0
+	p.offset_top = 0.0
+	p.offset_bottom = 42.0
+	p.z_index = 90
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.07, 0.11, 0.88)
+	sb.border_color = Color("#FF6A00")
+	sb.set_border_width_all(1)
+	sb.border_width_left = 3
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", sb)
+	var lbl := Label.new()
+	lbl.text = "CLIQUE NA TELA PARA TRAVAR E ESCONDER O MOUSE  •  ESC PARA PAUSAR"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(lbl)
+	p.visible = false
+	add_child(p)
+	_pointer_lock_banner = p
+
+func _input(event: InputEvent) -> void:
+	if _can_capture_gameplay_mouse() and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			get_viewport().set_input_as_handled()
+
 func _process(delta: float) -> void:
+	if _can_capture_gameplay_mouse() and DisplayServer.get_name() != "headless":
+		var captured := Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+		if OS.has_feature("web") and _was_mouse_captured and not captured:
+			_was_mouse_captured = false
+			if is_instance_valid(_pointer_lock_banner):
+				_pointer_lock_banner.visible = false
+			_open_pause()
+			return
+		_was_mouse_captured = captured
+		_ensure_pointer_lock_banner()
+		if is_instance_valid(_pointer_lock_banner):
+			_pointer_lock_banner.visible = not captured
+	else:
+		_was_mouse_captured = false
+		if is_instance_valid(_pointer_lock_banner):
+			_pointer_lock_banner.visible = false
 	if is_instance_valid(menu_scrim_overlay) and menu_root.visible and menu_scrim_overlay.material is ShaderMaterial:
 		(menu_scrim_overlay.material as ShaderMaterial).set_shader_parameter("time_sec", Time.get_ticks_msec() * 0.001)
 	if bool(_crate_spin.get("active", false)):
@@ -849,6 +914,8 @@ func _on_play_pressed() -> void:
 	var ltitle := get_node_or_null("LoadingOverlay/CenterVBox/LoadingTitle") as Label
 	if ltitle:
 		ltitle.text = str(map_cfg["name"])
+	if DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	await get_tree().process_frame
 
 	var scene_path := str(MAP_SCENE_PATHS.get(GameData.selected_map_id, map_cfg.get("scene", "res://scenes/world_hospital.tscn")))
