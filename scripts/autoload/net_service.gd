@@ -17,6 +17,9 @@ var ws_port: int = 8061
 var lobby_ping_ms: int = 0
 var _ws: WebSocketPeer = null
 var _ws_hello_sent: bool = false
+var _ws_is_supabase: bool = false
+var _phx_ref: int = 1
+var _phx_hb_timer: float = 0.0
 var _local_rooms: Dictionary = {}
 var _last_poll_status: String = ""
 var allow_headless_ws: bool = false
@@ -44,6 +47,9 @@ func get_room_code() -> String:
 	return str(current_room.get("code", ""))
 
 func _ws_url() -> String:
+	if MarketService.is_supabase_backend():
+		var host := MarketService.SUPABASE_URL.replace("https://", "").replace("http://", "").split("/")[0]
+		return "wss://%s/realtime/v1/websocket?apikey=%s&vsn=1.0.0" % [host, MarketService.supabase_anon_key]
 	var base := MarketService.api_base
 	var host := "127.0.0.1"
 	var scheme := "ws"
@@ -59,10 +65,15 @@ func connect_ws() -> void:
 		return
 	if MarketService.server_mode == "local_node":
 		return
+	if MarketService.is_supabase_backend() and MarketService.supabase_anon_key == "":
+		return
 	if _ws != null and (_ws.get_ready_state() == WebSocketPeer.STATE_OPEN or _ws.get_ready_state() == WebSocketPeer.STATE_CONNECTING):
 		return
 	_ws = WebSocketPeer.new()
 	_ws_hello_sent = false
+	_ws_is_supabase = MarketService.is_supabase_backend()
+	_phx_ref = 1
+	_phx_hb_timer = 0.0
 	_ws.connect_to_url(_ws_url())
 
 func disconnect_ws() -> void:
@@ -70,8 +81,13 @@ func disconnect_ws() -> void:
 		_ws.close()
 	_ws = null
 	_ws_hello_sent = false
+	_ws_is_supabase = false
 
-func _process(_delta: float) -> void:
+func _next_phx_ref() -> String:
+	_phx_ref += 1
+	return str(_phx_ref)
+
+func _process(delta: float) -> void:
 	if _ws == null:
 		return
 	_ws.poll()
@@ -79,12 +95,32 @@ func _process(_delta: float) -> void:
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _ws_hello_sent:
 			_ws_hello_sent = true
-			send_ws({"op": "hello", "room_id": get_room_id(), "user": MarketService.get_username(), "token": MarketService.auth_token})
+			if _ws_is_supabase:
+				var join_pkt := {
+					"topic": "realtime:room:" + get_room_id(),
+					"event": "phx_join",
+					"payload": {"config": {"broadcast": {"self": false}}},
+					"ref": _next_phx_ref(),
+				}
+				_ws.send_text(JSON.stringify(join_pkt))
+			else:
+				send_ws({"op": "hello", "room_id": get_room_id(), "user": MarketService.get_username(), "token": MarketService.auth_token})
+		if _ws_is_supabase:
+			_phx_hb_timer += delta
+			if _phx_hb_timer >= 25.0:
+				_phx_hb_timer = 0.0
+				_ws.send_text(JSON.stringify({"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": _next_phx_ref()}))
 		while _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(pkt)
 			if typeof(parsed) == TYPE_DICTIONARY:
-				_handle_ws_msg(parsed)
+				if _ws_is_supabase:
+					if str(parsed.get("event", "")) == "broadcast":
+						var p1 = parsed.get("payload", {})
+						if typeof(p1) == TYPE_DICTIONARY and typeof(p1.get("payload", null)) == TYPE_DICTIONARY:
+							_handle_ws_msg(p1["payload"] as Dictionary)
+				else:
+					_handle_ws_msg(parsed)
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_ws = null
 		_ws_hello_sent = false
@@ -92,7 +128,16 @@ func _process(_delta: float) -> void:
 func send_ws(msg: Dictionary) -> void:
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
-	_ws.send_text(JSON.stringify(msg))
+	if _ws_is_supabase:
+		var env := {
+			"topic": "realtime:room:" + get_room_id(),
+			"event": "broadcast",
+			"payload": {"type": "broadcast", "event": "game_msg", "payload": msg},
+			"ref": _next_phx_ref(),
+		}
+		_ws.send_text(JSON.stringify(env))
+	else:
+		_ws.send_text(JSON.stringify(msg))
 
 func _handle_ws_msg(msg: Dictionary) -> void:
 	var op := str(msg.get("op", ""))

@@ -1,9 +1,10 @@
 extends Node
 
-# Manages Server Login/Registration + P2P Marketplace across Web/Desktop via REST API (http://127.0.0.1:8060/api)
-# with seamless persistent local-server fallback (user://market_shared_db.json) when launched offline.
+# Manages Server Login/Registration, Cloud Save + P2P Marketplace across Web/Desktop via Supabase Edge Function
+# (https://lamzmuqetigcjecikhpd.supabase.co/functions/v1/cody-api) with seamless offline fallback (user://market_shared_db.json).
 const LOCAL_DB_PATH := "user://market_shared_db.json"
-const DEFAULT_API_BASE := "http://127.0.0.1:8060"
+const SUPABASE_URL := "https://lamzmuqetigcjecikhpd.supabase.co"
+const DEFAULT_API_BASE := "https://lamzmuqetigcjecikhpd.supabase.co/functions/v1/cody-api"
 const MARKET_FEE_RATE := 0.05
 
 static func calc_fee_breakdown(price: int) -> Dictionary:
@@ -15,6 +16,7 @@ signal auth_changed(logged_in: bool)
 signal market_updated(status_msg: String)
 
 var api_base: String = DEFAULT_API_BASE
+var supabase_anon_key: String = ""
 var server_mode: String = "checking" # "online_http", "local_node"
 var auth_token: String = ""
 var current_user: Dictionary = {} # {username, display_name, coins, sales_count, sales_volume, purchases_count, purchases_volume}
@@ -27,12 +29,16 @@ var _http_busy: bool = false
 var _last_server_coins: int = -1
 var allow_headless_http: bool = false
 
+func is_supabase_backend() -> bool:
+	return api_base.contains(".supabase.co")
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
-		var orig := str(JavaScriptBridge.eval("window.location.origin"))
-		if orig.begins_with("http"):
-			api_base = orig
+	var env_key := OS.get_environment("SUPABASE_ANON_KEY")
+	if env_key != "":
+		supabase_anon_key = env_key
+	elif str(GameData.save_data.get("supabase_anon_key", "")) != "":
+		supabase_anon_key = str(GameData.save_data.get("supabase_anon_key", ""))
 	# Restore previous session token if user checked "Manter conectado"
 	var acc: Dictionary = GameData.save_data.get("account", {})
 	if typeof(acc) == TYPE_DICTIONARY and str(acc.get("token", "")) != "":
@@ -52,6 +58,8 @@ func get_display_name() -> String:
 
 func _headers_with_auth() -> PackedStringArray:
 	var h := PackedStringArray(["Content-Type: application/json"])
+	if supabase_anon_key != "":
+		h.append("apikey: " + supabase_anon_key)
 	if auth_token != "":
 		h.append("Authorization: Bearer " + auth_token)
 	return h
@@ -259,7 +267,17 @@ func sync_wallet_to_server() -> void:
 	if not is_logged_in():
 		return
 	var coins := int(GameData.save_data["coins"])
-	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/wallet/sync", {"coins": coins})
+	var sync_payload := {
+		"coins": coins,
+		"best_round": int(GameData.save_data.get("best_round", 0)),
+		"save_json": {
+			"level": int(GameData.save_data.get("level", 1)),
+			"xp": int(GameData.save_data.get("xp", 0)),
+			"equipped_weapon": str(GameData.save_data.get("equipped_weapon", "ak47")),
+			"best_round": int(GameData.save_data.get("best_round", 0)),
+		},
+	}
+	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/wallet/sync", sync_payload)
 	if resp.has("_offline"):
 		server_mode = "local_node"
 		var db := _load_local_db()
