@@ -2383,8 +2383,9 @@ func _on_close_controls_pressed() -> void:
 func _sync_settings_widgets() -> void:
 	sens_slider.value = float(GameData.save_data.get("sensitivity", 0.0022)) * 1000.0
 	fov_slider.value = float(GameData.save_data.get("fov", 78.0))
-	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.75)) * 100.0)
-	quality_option.selected = clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
+	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.60 if OS.has_feature("web") else 0.75)) * 100.0)
+	quality_option.selected = 0 if OS.has_feature("web") else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
+	quality_option.disabled = OS.has_feature("web")
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
 	volume_slider.value = round(float(GameData.save_data.get("master_volume", 0.85)) * 100.0)
 	mute_audio_check.button_pressed = bool(GameData.save_data.get("sfx_muted", false))
@@ -2407,14 +2408,21 @@ func apply_graphics_and_audio_settings() -> void:
 	var muted := bool(GameData.save_data.get("sfx_muted", false))
 	var vol := clampf(float(GameData.save_data.get("master_volume", 0.85)), 0.0, 1.0)
 	AudioSynth.set_master_volume(0.0 if muted else vol)
+	var is_web := OS.has_feature("web")
+	if is_web:
+		GameData.save_data["graphics_quality"] = 0
+		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.60)), 0.50, 0.65)
 	var vp := get_viewport()
 	if vp:
-		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.75)), 0.50, 1.0)
+		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.60 if is_web else 0.75)), 0.50, 0.65 if is_web else 1.0)
 		var is_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if is_compat else Viewport.SCALING_3D_MODE_FSR
 		vp.scaling_3d_scale = rscale
-		var gq := clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
-		vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not OS.has_feature("web")) else Viewport.MSAA_DISABLED
+		var gq := 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
+		vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
+		if is_web:
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			vp.use_debanding = false
 	if active_world and is_instance_valid(active_world):
 		if active_world.has_method("apply_graphics_quality"):
 			active_world.apply_graphics_quality()

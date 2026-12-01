@@ -119,6 +119,7 @@
 	<script src="$GODOT_URL"></script>
 	<script>
 		const GODOT_CONFIG = $GODOT_CONFIG;
+		const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		const engine = new Engine(GODOT_CONFIG);
 
 		(function () {
@@ -134,11 +135,27 @@
 				statusNotice.textContent = (err && err.message) ? err.message : String(err);
 			}
 
-			const missing = Engine.getMissingFeatures();
+			const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 			if (missing.length !== 0) {
 				showError('Recursos ausentes no navegador: ' + missing.join(', '));
 				return;
 			}
+
+			// Unlock Web Audio on first user gesture so sound plays immediately in all browsers
+			function unlockWebAudio() {
+				try {
+					const AC = window.AudioContext || window.webkitAudioContext;
+					if (AC) {
+						const ctx = new AC();
+						if (ctx.state === 'suspended') ctx.resume();
+						setTimeout(function () { try { ctx.close(); } catch (_) {} }, 250);
+					}
+				} catch (_) {}
+				window.removeEventListener('pointerdown', unlockWebAudio);
+				window.removeEventListener('keydown', unlockWebAudio);
+			}
+			window.addEventListener('pointerdown', unlockWebAudio, { passive: true });
+			window.addEventListener('keydown', unlockWebAudio, { passive: true });
 
 			engine.startGame({
 				onProgress: function (current, total) {

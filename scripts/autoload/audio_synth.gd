@@ -16,7 +16,8 @@ const MIX_RATE := 22050
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if AudioServer.get_bus_index("SFX3D") < 0:
+	var is_web := OS.has_feature("web")
+	if not is_web and AudioServer.get_bus_index("SFX3D") < 0:
 		AudioServer.add_bus()
 		var bi := AudioServer.get_bus_count() - 1
 		AudioServer.set_bus_name(bi, "SFX3D")
@@ -28,24 +29,31 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(bi, rev)
 	for i in POOL_SIZE:
 		var p := AudioStreamPlayer.new()
+		if is_web:
+			p.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
 		add_child(p)
 		_players.append(p)
 	for i in POOL_3D_SIZE:
 		var p3 := AudioStreamPlayer3D.new()
-		p3.bus = "SFX3D"
+		p3.bus = "Master" if is_web else "SFX3D"
+		if is_web:
+			p3.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
 		p3.unit_size = 5.0
 		p3.max_distance = 30.0
 		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		add_child(p3)
 		_players_3d.append(p3)
 	_ambient_player = AudioStreamPlayer.new()
+	if is_web:
+		_ambient_player.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
 	add_child(_ambient_player)
 	set_master_volume(float(GameData.save_data.get("master_volume", 0.85)))
 	_prebuild_sfx_cache()
 
 func set_master_volume(vol_0_to_1: float) -> void:
 	_master_vol = clampf(vol_0_to_1, 0.0, 1.0)
-	var db := -80.0 if _master_vol <= 0.005 else clampf(linear_to_db(_master_vol * 0.52), -45.0, 0.0)
+	var gain_scale := 0.78 if OS.has_feature("web") else 0.52
+	var db := -80.0 if _master_vol <= 0.005 else clampf(linear_to_db(_master_vol * gain_scale), -45.0, 0.0)
 	for p in _players:
 		if is_instance_valid(p):
 			p.volume_db = db
