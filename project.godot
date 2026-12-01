@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="COD ZOMBIES: DER RIESE 3D"
-config/description="First-Person COD Black Ops 2 Zombies + CS:GO em Godot 4 (GDScript)"
+config/name="CODY ZOMBIES"
+config/description="Cody Zombies — First-Person Zombies FPS em Godot 4 (GDScript)"
 run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
 config/features=PackedStringArray("4.7", "Forward Plus")

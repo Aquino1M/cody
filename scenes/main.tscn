@@ -160,7 +160,7 @@ theme_override_constants/separation = 0
 layout_mode = 2
 theme_override_colors/font_color = Color(0.957, 0.965, 0.976, 1)
 theme_override_font_sizes/font_size = 12
-text = "GRUPO 935"
+text = "CODY"
 
 [node name="BrandSub" type="Label" parent="MenuRoot/TopNavBar/NavHBox/BrandRow/BrandText"]
 layout_mode = 2
@@ -334,7 +334,7 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 3
 theme_override_font_sizes/font_size = 44
-text = "COD"
+text = "CODY"
 
 [node name="TitleZombies" type="Label" parent="MenuRoot/HeroLeft/TitleHeader/TitleVBox/LogoRow"]
 unique_name_in_owner = true
@@ -1022,7 +1022,7 @@ theme_override_constants/separation = 14
 layout_mode = 2
 theme_override_colors/font_color = Color(0.976, 0.451, 0.086, 1)
 theme_override_font_sizes/font_size = 30
-text = "DER RIESE — FÁBRICA 935"
+text = "CODY ZOMBIES"
 horizontal_alignment = 1
 
 [node name="LoadingStatusLabel" type="Label" parent="LoadingOverlay/CenterVBox"]
