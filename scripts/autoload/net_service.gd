@@ -131,7 +131,7 @@ func _join_current_room_topic() -> void:
 	var join_pkt := {
 		"topic": "realtime:room:" + rid,
 		"event": "phx_join",
-		"payload": {"config": {"broadcast": {"self": false}}},
+		"payload": {"config": {"broadcast": {"self": false, "ack": false}}},
 		"ref": _next_phx_ref(),
 	}
 	_ws.send_text(JSON.stringify(join_pkt))
