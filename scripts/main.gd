@@ -1092,9 +1092,15 @@ func _on_game_over(final_round: int, kills: int) -> void:
 	var map_name := str(GameData.MAPS.get(GameData.selected_map_id, {}).get("name", GameData.selected_map_id))
 	var hs := GameData.match_headshots
 	var hs_pct := int(round((float(hs) / maxf(1.0, float(kills))) * 100.0)) if kills > 0 else 0
+	var rew := ProgressionService.award_match_completion(final_round, kills, hs)
+	var rew_txt := ""
+	if int(rew.get("xp", 0)) > 0:
+		rew_txt = "\nRECOMPENSA: +%d XP  •  +%d XP PASSE  •  +%d MOEDAS" % [int(rew["xp"]), int(rew["bp_xp"]), int(rew["coins"])]
+		if bool(rew.get("leveled_up", false)):
+			rew_txt += "  [SUBIU DE NÍVEL!]"
 	var record_txt := "\n[ NOVO RECORDE PESSOAL ]" if final_round > _pre_match_best_round else ("\nMelhor Round: %d" % int(GameData.save_data["best_round"]))
-	gameover_stats_lbl.text = "%s\nROUND ALCANÇADO: %d%s\nELIMINAÇÕES: %d  •  HEADSHOTS: %d (%d%%)\nMOEDAS DE SKIN: %d  •  NÍVEL %d" % [
-		map_name, final_round, record_txt, kills, hs, hs_pct, int(GameData.save_data["coins"]), int(GameData.save_data["level"])
+	gameover_stats_lbl.text = "%s\nROUND ALCANÇADO: %d%s\nELIMINAÇÕES: %d  •  HEADSHOTS: %d (%d%%)%s\nMOEDAS: %d  •  NÍVEL %d  •  PASSE NV %d" % [
+		map_name, final_round, record_txt, kills, hs, hs_pct, rew_txt, int(GameData.save_data["coins"]), int(GameData.save_data["level"]), ProgressionService.get_bp_level()
 	]
 	gameover_overlay.visible = true
 

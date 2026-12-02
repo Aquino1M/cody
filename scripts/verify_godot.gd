@@ -1178,8 +1178,12 @@ func _run_checks() -> void:
 		await _fail("Progression mission claim failed: " + str(cm_res))
 		return
 	var cs_res: Dictionary = prog.claim_star_tier(1)
-	if not bool(cs_res.get("ok", false)) or int(gd.save_data["coins"]) != coins_before + 18:
+	if not bool(cs_res.get("ok", false)) or int(gd.save_data["coins"]) != coins_before + 5 + int(prog.STAR_REWARDS[0]):
 		await _fail("Progression Daily Star 1 claim failed: " + str(cs_res))
+		return
+	var match_rew: Dictionary = prog.award_match_completion(6, 30, 10)
+	if int(match_rew.get("xp", 0)) <= 0 or int(match_rew.get("bp_xp", 0)) <= 0 or int(match_rew.get("coins", 0)) <= 0:
+		await _fail("Match completion reward failed: " + str(match_rew))
 		return
 	if prog.claim_bp_tier(1).get("ok", false) != true:
 		await _fail("Battle Pass tier 1 claim failed")

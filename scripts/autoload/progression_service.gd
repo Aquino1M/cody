@@ -6,9 +6,9 @@ extends Node
 signal progression_changed(notice_msg: String, is_err: bool)
 signal tick_1s
 
-const STAR_REWARDS := [13, 26, 39, 65, 77, 91, 130]
-const LOGIN_REWARDS := [25, 40, 60, 85, 110, 150, 220]
-const BP_XP_PER_TIER := 250
+const STAR_REWARDS := [10, 18, 28, 42, 55, 70, 95]
+const LOGIN_REWARDS := [15, 25, 35, 50, 65, 85, 130]
+const BP_XP_PER_TIER := 400
 
 const PERIOD_DURATIONS := {
 	"hourly": 3600,
@@ -45,24 +45,44 @@ const MISSION_DEFS := {
 }
 
 const BATTLE_PASS_TIERS := [
-	{"tier": 1, "label": "+30 Moedas", "type": "coins", "coins": 30},
-	{"tier": 2, "label": "+45 Moedas", "type": "coins", "coins": 45},
-	{"tier": 3, "label": "MP5 Cyber", "type": "skin", "skin_id": "cyber", "weapon_id": "mp5", "coins": 0},
-	{"tier": 4, "label": "+65 Moedas", "type": "coins", "coins": 65},
-	{"tier": 5, "label": "AK-47 Inferno", "type": "skin", "skin_id": "inferno", "weapon_id": "ak47", "coins": 0},
-	{"tier": 6, "label": "+90 Moedas", "type": "coins", "coins": 90},
-	{"tier": 7, "label": "Doze Tóxico", "type": "skin", "skin_id": "toxic", "weapon_id": "shotgun", "coins": 0},
-	{"tier": 8, "label": "+120 Moedas", "type": "coins", "coins": 120},
-	{"tier": 9, "label": "AWP Dragão", "type": "skin", "skin_id": "dragon", "weapon_id": "awp", "coins": 0},
-	{"tier": 10, "label": "Ouro + 250", "type": "skin", "skin_id": "gold", "weapon_id": "revolver", "coins": 250},
+	{"tier": 1, "label": "+20 Moedas", "type": "coins", "coins": 20},
+	{"tier": 2, "label": "+25 Moedas", "type": "coins", "coins": 25},
+	{"tier": 3, "label": "+30 Moedas", "type": "coins", "coins": 30},
+	{"tier": 4, "label": "+35 Moedas", "type": "coins", "coins": 35},
+	{"tier": 5, "label": "+50 Moedas", "type": "coins", "coins": 50},
+	{"tier": 6, "label": "+30 Moedas", "type": "coins", "coins": 30},
+	{"tier": 7, "label": "+35 Moedas", "type": "coins", "coins": 35},
+	{"tier": 8, "label": "+40 Moedas", "type": "coins", "coins": 40},
+	{"tier": 9, "label": "+45 Moedas", "type": "coins", "coins": 45},
+	{"tier": 10, "label": "Deserto + 50", "type": "skin", "skin_id": "desert", "weapon_id": "pistol", "coins": 50},
+	{"tier": 11, "label": "+40 Moedas", "type": "coins", "coins": 40},
+	{"tier": 12, "label": "+45 Moedas", "type": "coins", "coins": 45},
+	{"tier": 13, "label": "+50 Moedas", "type": "coins", "coins": 50},
+	{"tier": 14, "label": "+55 Moedas", "type": "coins", "coins": 55},
+	{"tier": 15, "label": "+75 Moedas", "type": "coins", "coins": 75},
+	{"tier": 16, "label": "+50 Moedas", "type": "coins", "coins": 50},
+	{"tier": 17, "label": "+55 Moedas", "type": "coins", "coins": 55},
+	{"tier": 18, "label": "+60 Moedas", "type": "coins", "coins": 60},
+	{"tier": 19, "label": "+65 Moedas", "type": "coins", "coins": 65},
+	{"tier": 20, "label": "Urbano + 75", "type": "skin", "skin_id": "urban", "weapon_id": "mp5", "coins": 75},
+	{"tier": 21, "label": "+60 Moedas", "type": "coins", "coins": 60},
+	{"tier": 22, "label": "+65 Moedas", "type": "coins", "coins": 65},
+	{"tier": 23, "label": "+70 Moedas", "type": "coins", "coins": 70},
+	{"tier": 24, "label": "+75 Moedas", "type": "coins", "coins": 75},
+	{"tier": 25, "label": "+100 Moedas", "type": "coins", "coins": 100},
+	{"tier": 26, "label": "+80 Moedas", "type": "coins", "coins": 80},
+	{"tier": 27, "label": "+90 Moedas", "type": "coins", "coins": 90},
+	{"tier": 28, "label": "+100 Moedas", "type": "coins", "coins": 100},
+	{"tier": 29, "label": "+120 Moedas", "type": "coins", "coins": 120},
+	{"tier": 30, "label": "+180 Moedas", "type": "coins", "coins": 180},
 ]
 
 const PLAYTIME_MILESTONES := [
-	{"id": "pt_2m", "sec": 120, "label": "2 min", "coins": 15, "skin_id": ""},
-	{"id": "pt_5m", "sec": 300, "label": "5 min", "coins": 30, "skin_id": ""},
-	{"id": "pt_15m", "sec": 900, "label": "15 min", "coins": 65, "skin_id": ""},
-	{"id": "pt_30m", "sec": 1800, "label": "30 min", "coins": 120, "skin_id": ""},
-	{"id": "pt_60m", "sec": 3600, "label": "60 min", "coins": 250, "skin_id": "neon", "weapon_id": "vector"},
+	{"id": "pt_2m", "sec": 120, "label": "2 min", "coins": 10, "bp_xp": 40, "skin_id": ""},
+	{"id": "pt_5m", "sec": 300, "label": "5 min", "coins": 20, "bp_xp": 75, "skin_id": ""},
+	{"id": "pt_15m", "sec": 900, "label": "15 min", "coins": 40, "bp_xp": 140, "skin_id": ""},
+	{"id": "pt_30m", "sec": 1800, "label": "30 min", "coins": 75, "bp_xp": 220, "skin_id": ""},
+	{"id": "pt_60m", "sec": 3600, "label": "60 min", "coins": 140, "bp_xp": 350, "skin_id": ""},
 ]
 
 var _sec_accum: float = 0.0
@@ -205,7 +225,7 @@ func record_combat_hit(dmg: int, killed: bool, is_head: bool, weapon_type: Strin
 			elif weapon_type == "rifle" or weapon_type == "smg":
 				st["auto_kills"] = int(st.get("auto_kills", 0)) + 1
 	if killed:
-		p["bp_xp"] = int(p["bp_xp"]) + (14 if is_head else 10)
+		p["bp_xp"] = int(p["bp_xp"]) + (9 if is_head else 6)
 	GameData._save_dirty = true
 
 func record_round_cleared() -> void:
@@ -214,8 +234,33 @@ func record_round_cleared() -> void:
 	for pk in PERIOD_DURATIONS.keys():
 		var st: Dictionary = periods[pk]["stats"]
 		st["rounds_cleared"] = int(st.get("rounds_cleared", 0)) + 1
-	p["bp_xp"] = int(p["bp_xp"]) + 50
+	p["bp_xp"] = int(p["bp_xp"]) + 35
 	GameData._save_dirty = true
+
+## Balanced end-of-match reward scaled by round reached + combat performance (anti-exploit on Round 1).
+func award_match_completion(final_round: int, kills: int, headshots: int) -> Dictionary:
+	var p := ensure_initialized()
+	var r := maxi(1, final_round)
+	if r <= 1 and kills < 5:
+		return {"xp": 0, "bp_xp": 0, "coins": 0, "leveled_up": false}
+	var round_xp := r * 35 + maxi(0, r - 5) * 20
+	var combat_xp := mini(kills, 200) * 3 + mini(headshots, 100) * 2
+	var total_xp := round_xp + combat_xp
+	var bp_xp_gain := int(round(float(total_xp) * 0.75))
+	var coins_gain := mini(120, r * 4 + int(kills / 12))
+	var prev_lvl := int(GameData.save_data.get("level", 1))
+	GameData.add_xp_and_coins(total_xp, coins_gain)
+	p["bp_xp"] = int(p.get("bp_xp", 0)) + bp_xp_gain
+	GameData.write_save()
+	var new_lvl := int(GameData.save_data.get("level", 1))
+	return {
+		"xp": total_xp,
+		"bp_xp": bp_xp_gain,
+		"coins": coins_gain,
+		"leveled_up": new_lvl > prev_lvl,
+		"level": new_lvl,
+		"bp_level": get_bp_level(),
+	}
 
 # ---------------- Missions & Daily Stars ----------------
 func get_missions_for_period(period_key: String) -> Array[Dictionary]:
@@ -479,10 +524,8 @@ func claim_login_reward() -> Dictionary:
 	var granted_skin := ""
 	var granted_wep := ""
 	if streak == 7:
-		var it := GameData.add_inventory_item("magma", "tacticalShotgun", 0, -1.0, false)
-		bonus_txt = " + Skin Magma (#%d)" % int(it.get("serial", 0))
-		granted_skin = "magma"
-		granted_wep = "tacticalShotgun"
+		p["bp_xp"] = int(p.get("bp_xp", 0)) + 250
+		bonus_txt = " + 250 XP Passe"
 	GameData.write_save()
 	var msg := "Login Dia %d resgatado: +%d Moedas%s" % [streak, reward, bonus_txt]
 	emit_signal("progression_changed", msg, false)
@@ -511,8 +554,11 @@ func claim_playtime_milestone(mid: String) -> Dictionary:
 				return {"ok": false, "error": "Jogue mais %d min para desbloquear." % (int(m["sec"]) / 60)}
 			cl.append(mid)
 			var coins := int(m["coins"])
+			var xp_bonus := int(m.get("bp_xp", 0))
 			GameData.save_data["coins"] = int(GameData.save_data["coins"]) + coins
-			var extra := ""
+			if xp_bonus > 0:
+				p["bp_xp"] = int(p.get("bp_xp", 0)) + xp_bonus
+			var extra := (" + %d XP Passe" % xp_bonus) if xp_bonus > 0 else ""
 			var granted_skin := ""
 			var granted_wep := ""
 			if str(m.get("skin_id", "")) != "":

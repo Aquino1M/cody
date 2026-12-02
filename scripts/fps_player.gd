@@ -228,6 +228,7 @@ var _last_prompt: String = ""
 var _warmup_frames: int = 2
 var third_person: bool = false
 var _tp_body: Node3D = null
+var _tp_name_lbl: Label3D = null
 var _tp_anim: AnimationPlayer = null
 var _tp_weapon_mount: Node3D = null
 var _tp_shoot_timer: float = 0.0
@@ -2793,6 +2794,15 @@ func _build_third_person_body() -> void:
 		_tp_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
 		_tp_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		att.add_child(_tp_weapon_mount)
+	_tp_name_lbl = Label3D.new()
+	_tp_name_lbl.position = Vector3(0.0, 2.08, 0.0)
+	_tp_name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tp_name_lbl.font_size = 30
+	_tp_name_lbl.outline_size = 8
+	_tp_name_lbl.modulate = Color("#38bdf8")
+	var my_nick := MarketService.get_display_name() if MarketService.is_logged_in() else "OPERADOR"
+	_tp_name_lbl.text = "[NV %d] %s" % [int(GameData.save_data.get("level", 1)), my_nick]
+	_tp_body.add_child(_tp_name_lbl)
 	add_child(_tp_body)
 
 func _rebuild_tp_weapon() -> void:

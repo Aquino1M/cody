@@ -2715,8 +2715,9 @@ func get_scoreboard_rows() -> Array[Dictionary]:
 	var my_wep := str(player.current_weapon) if is_instance_valid(player) else "pistol"
 	var my_pap := bool(player.pack_a_punched.get(my_wep, false)) if is_instance_valid(player) else false
 	var my_ping := get_effective_ping_ms()
+	var my_lvl := int(GameData.save_data.get("level", 1))
 	rows.append({
-		"name": me,
+		"name": "[NV %d] %s" % [my_lvl, me],
 		"pts": GameData.match_points,
 		"kills": GameData.match_kills,
 		"downs": int(player.match_downs) if is_instance_valid(player) and "match_downs" in player else 0,
@@ -2735,8 +2736,10 @@ func get_scoreboard_rows() -> Array[Dictionary]:
 		var rp: Dictionary = _remote_players[uname]
 		var rw := str(rp.get("wep", "pistol"))
 		seen[str(uname)] = true
+		var r_lvl := int(rp.get("lvl", 1))
+		var r_disp := str(rp.get("display_name", uname))
 		rows.append({
-			"name": str(rp.get("display_name", uname)),
+			"name": "[NV %d] %s" % [r_lvl, r_disp],
 			"pts": int(rp.get("pts", 0)),
 			"kills": int(rp.get("kills", 0)),
 			"downs": int(rp.get("downs", 0)),
@@ -2803,11 +2806,13 @@ func _sync_multiplayer(dt: float) -> void:
 			var spd := float(rp.get("spd", 0.0))
 			var on_flr := bool(rp.get("on_floor", true))
 			if is_instance_valid(lbl):
+				var rp_lvl := int(rp.get("lvl", 1))
+				var rp_disp := str(rp.get("display_name", "@" + str(uname)))
 				if is_d:
-					lbl.text = "AJUDE @%s! [SEGURE E 5s]" % str(uname)
+					lbl.text = "AJUDE [NV %d] %s! [SEGURE E 5s]" % [rp_lvl, rp_disp]
 					lbl.modulate = Color("#ef4444") if int(Time.get_ticks_msec() / 250) % 2 == 0 else Color("#facc15")
 				else:
-					lbl.text = "@%s" % str(uname)
+					lbl.text = "[NV %d] %s" % [rp_lvl, rp_disp]
 					lbl.modulate = Color("#4ade80")
 			if is_instance_valid(anim):
 				var want_anim := "Idle"
@@ -2875,6 +2880,7 @@ func _sync_multiplayer(dt: float) -> void:
 			"hs": int(player.match_headshots) if "match_headshots" in player else 0,
 			"revives": int(player.match_revives) if "match_revives" in player else 0,
 			"ping": get_effective_ping_ms(),
+			"lvl": int(GameData.save_data.get("level", 1)),
 			"display_name": MarketService.get_display_name(),
 		})
 	if NetService.is_host():
@@ -2929,13 +2935,15 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 			body.mesh = cap
 			body.position = Vector3(0.0, 0.85, 0.0)
 			rp_node.add_child(body)
-		var lbl := _make_world_label("@" + uname, Vector3(0.0, 2.08, 0.0), Color("#4ade80"))
+		var init_lvl := int(st.get("lvl", 1))
+		var init_name := str(st.get("display_name", "@" + uname))
+		var lbl := _make_world_label("[NV %d] %s" % [init_lvl, init_name], Vector3(0.0, 2.08, 0.0), Color("#4ade80"))
 		rp_node.add_child(lbl)
 		add_child(rp_node)
 		_remote_players[uname] = {
 			"node": rp_node, "anim": anim_p, "label": lbl,
 			"target_pos": pos, "target_yaw": yaw,
-			"spd": 0.0, "on_floor": true, "downed": false, "wep": "pistol",
+			"spd": 0.0, "on_floor": true, "downed": false, "wep": "pistol", "lvl": init_lvl, "display_name": init_name,
 		}
 	var rp: Dictionary = _remote_players[uname]
 	rp["target_pos"] = pos
@@ -2950,6 +2958,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	rp["hs"] = int(st.get("hs", rp.get("hs", 0)))
 	rp["revives"] = int(st.get("revives", rp.get("revives", 0)))
 	rp["ping"] = int(st.get("ping", rp.get("ping", 0)))
+	rp["lvl"] = int(st.get("lvl", rp.get("lvl", 1)))
 	if str(st.get("display_name", "")) != "":
 		rp["display_name"] = str(st.get("display_name"))
 
