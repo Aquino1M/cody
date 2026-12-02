@@ -104,6 +104,11 @@ func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe
 		if code == 404 and str(parsed.get("code", "")) == "NOT_FOUND":
 			# Gracefully fall back to local account store until cody-api is deployed on Supabase
 			return {"_offline": true}
+		var srv_anon := str(parsed.get("supabase_anon_key", ""))
+		if srv_anon != "" and supabase_anon_key != srv_anon:
+			supabase_anon_key = srv_anon
+			GameData.save_data["supabase_anon_key"] = srv_anon
+			GameData._save_dirty = true
 		return parsed
 	return {"ok": false, "error": "Resposta inválida (%d)" % code}
 

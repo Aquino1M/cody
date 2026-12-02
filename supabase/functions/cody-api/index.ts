@@ -88,9 +88,11 @@ Deno.serve(async (req: Request) => {
     return usr ?? null;
   }
 
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+
   // ---------------- Health & Ping ----------------
-  if (path === "/api/ping" || path === "/") {
-    return json({ ok: true, service: "cody-zombies-supabase", realtime: true, time: Date.now() });
+  if (path === "/api/ping" || path === "/api/health" || path === "/") {
+    return json({ ok: true, service: "cody-zombies-supabase", realtime: true, supabase_anon_key: anonKey, time: Date.now() });
   }
 
   // ---------------- Auth ----------------
@@ -123,7 +125,7 @@ Deno.serve(async (req: Request) => {
 
     const newTok = genToken();
     await sb.from("cz_sessions").insert({ token: newTok, username: rawUser });
-    return json({ ok: true, token: newTok, user: publicUser(created) });
+    return json({ ok: true, token: newTok, user: publicUser(created), supabase_anon_key: anonKey });
   }
 
   if (path === "/api/auth/login" && req.method === "POST") {
@@ -136,13 +138,13 @@ Deno.serve(async (req: Request) => {
     }
     const newTok = genToken();
     await sb.from("cz_sessions").insert({ token: newTok, username: rawUser });
-    return json({ ok: true, token: newTok, user: publicUser(usr) });
+    return json({ ok: true, token: newTok, user: publicUser(usr), supabase_anon_key: anonKey });
   }
 
   if (path === "/api/auth/me") {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
-    return json({ ok: true, user: publicUser(usr), save_json: usr.save_json ?? {} });
+    return json({ ok: true, user: publicUser(usr), save_json: usr.save_json ?? {}, supabase_anon_key: anonKey });
   }
 
   if (path === "/api/auth/logout" && req.method === "POST") {

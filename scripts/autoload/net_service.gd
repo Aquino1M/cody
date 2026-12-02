@@ -27,11 +27,14 @@ func measure_ping() -> void:
 	req.timeout = 4.0
 	add_child(req)
 	var t0 := Time.get_ticks_msec()
-	var err := req.request(MarketService.BASE_URL + "/api/ping", [], HTTPClient.METHOD_GET)
+	var err := req.request(MarketService.api_base + "/api/ping", [], HTTPClient.METHOD_GET)
 	if err == OK:
 		var res: Array = await req.request_completed
-		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) > 0:
+		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
 			lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+			var parsed = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+			if typeof(parsed) == TYPE_DICTIONARY and str(parsed.get("supabase_anon_key", "")) != "":
+				MarketService.supabase_anon_key = str(parsed["supabase_anon_key"])
 	req.queue_free()
 	_ping_busy = false
 var _ws: WebSocketPeer = null

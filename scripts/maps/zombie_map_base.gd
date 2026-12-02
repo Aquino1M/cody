@@ -2895,6 +2895,16 @@ func _sync_multiplayer(dt: float) -> void:
 		if _revive_progress <= 0.0:
 			_revive_target = ""
 
+	# Smooth 60 FPS interpolation for remote zombies on Guest clients (eliminates 12Hz network stutter)
+	if not NetService.is_host():
+		for zid in _remote_zombies.keys():
+			var rz: CharacterBody3D = _remote_zombies[zid]
+			if is_instance_valid(rz) and rz.has_meta("net_target_pos"):
+				var tpos: Vector3 = rz.get_meta("net_target_pos")
+				var tyaw: float = float(rz.get_meta("net_target_yaw", rz.rotation.y))
+				rz.global_position = rz.global_position.lerp(tpos, clampf(dt * 14.0, 0.0, 1.0))
+				rz.rotation.y = lerp_angle(rz.rotation.y, tyaw, clampf(dt * 14.0, 0.0, 1.0))
+
 	if p_downed and NetService.is_multiplayer_match() and not has_alive_teammate() and not _remote_players.is_empty():
 		player._finish_downed_death()
 
@@ -2902,7 +2912,7 @@ func _sync_multiplayer(dt: float) -> void:
 		return
 	_net_send_timer -= dt
 	if _net_send_timer <= 0.0 and is_instance_valid(player):
-		_net_send_timer = 0.055
+		_net_send_timer = 0.065
 		var ppos := player.global_position
 		NetService.send_ws({
 			"op": "player_state",
@@ -2926,7 +2936,7 @@ func _sync_multiplayer(dt: float) -> void:
 	if NetService.is_host():
 		_net_world_timer -= dt
 		if _net_world_timer <= 0.0:
-			_net_world_timer = 0.075
+			_net_world_timer = 0.085
 			var zarr: Array = []
 			for z in zombies_root.get_children():
 				if is_instance_valid(z) and not (z.has_method("is_dead") and z.is_dead()):
@@ -2980,6 +2990,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		var lbl := _make_world_label("[NV %d] %s" % [init_lvl, init_name], Vector3(0.0, 2.08, 0.0), Color("#4ade80"))
 		rp_node.add_child(lbl)
 		add_child(rp_node)
+		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
 			"node": rp_node, "anim": anim_p, "label": lbl,
 			"target_pos": pos, "target_yaw": yaw,
@@ -3026,8 +3037,10 @@ func _on_net_world_state(st: Dictionary) -> void:
 	if NetService.is_host():
 		return
 	var rnum := int(st.get("round", GameData.match_round))
+	var zlist: Array = st.get("zombies", [])
 	if rnum != GameData.match_round:
 		GameData.match_round = rnum
+		emit_signal("round_changed", rnum, zlist.size(), zlist.size())
 		if is_instance_valid(player):
 			player.emit_signal("stats_changed")
 	var zones: Dictionary = st.get("zones", {})
@@ -3035,12 +3048,13 @@ func _on_net_world_state(st: Dictionary) -> void:
 		if bool(zones[zk]) and not bool(unlocked_zones.get(zk, false)):
 			_unlock_zone_local(str(zk))
 	var seen_ids := {}
-	for zd in st.get("zombies", []):
+	for zd in zlist:
 		var zid := int(zd.get("id", 0))
 		if zid <= 0:
 			continue
 		seen_ids[zid] = true
 		var zpos := Vector3(float(zd.get("x", 0.0)), float(zd.get("y", 0.0)), float(zd.get("z", 0.0)))
+		var zry := float(zd.get("ry", 0.0))
 		var znode: CharacterBody3D = _remote_zombies.get(zid, null)
 		if not is_instance_valid(znode):
 			znode = ZOMBIE_SCENE.instantiate()
@@ -3049,10 +3063,11 @@ func _on_net_world_state(st: Dictionary) -> void:
 			znode.setup(str(zd.get("t", "normal")), GameData.match_round, player)
 			znode.set_physics_process(false)
 			znode.global_position = zpos
+			znode.rotation.y = zry
+			znode.reset_physics_interpolation()
 			_remote_zombies[zid] = znode
-		else:
-			znode.global_position = znode.global_position.lerp(zpos, 0.45)
-		znode.rotation.y = float(zd.get("ry", 0.0))
+		znode.set_meta("net_target_pos", zpos)
+		znode.set_meta("net_target_yaw", zry)
 		znode.hp = float(zd.get("hp", znode.hp))
 	for old_id in _remote_zombies.keys():
 		if not seen_ids.has(old_id):
