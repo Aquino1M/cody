@@ -1158,6 +1158,9 @@ func _on_shop_pressed() -> void:
 func _open_match_armory() -> void:
 	if not in_match or not is_instance_valid(active_world) or gameover_overlay.visible:
 		return
+	_was_mouse_captured = false
+	if is_instance_valid(_pointer_lock_banner):
+		_pointer_lock_banner.visible = false
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	shop_mode = "match_armory"
@@ -1183,6 +1186,7 @@ func _on_close_shop_pressed() -> void:
 		if pause_overlay.visible or gameover_overlay.visible:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		else:
+			_was_mouse_captured = false
 			get_tree().paused = false
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	else:
@@ -1514,7 +1518,7 @@ func _build_match_armory_cards() -> void:
 			u[key] = lvl + 1
 			player.refill_ammo(wid)
 			AudioSynth.play_purchase(true)
-			_render_shop()
+			call_deferred("_render_shop")
 		)
 		vb.add_child(b)
 		shop_grid.add_child(card)
@@ -1543,7 +1547,7 @@ func _build_match_armory_cards() -> void:
 				player.consumables[sid] = int(player.consumables[sid]) + 1
 			player.emit_signal("stats_changed")
 			AudioSynth.play_purchase(true)
-			_render_shop()
+			call_deferred("_render_shop")
 		)
 		vb.add_child(b)
 		shop_grid.add_child(card)
@@ -2447,7 +2451,7 @@ func _on_inv_trade_up() -> void:
 		AudioSynth.play_purchase(false)
 		_inv_state["notice"] = str(res.get("error", "Falha na troca."))
 		_inv_state["notice_err"] = true
-	_render_inventory()
+	call_deferred("_render_inventory")
 
 func _on_inventory_close() -> void:
 	_deactivate_gunsmith_stage()

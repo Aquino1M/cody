@@ -142,7 +142,9 @@ static var _s_sight_pap_mat: StandardMaterial3D = null
 static var _s_sight_tritium_g_mat: StandardMaterial3D = null
 static var _s_sight_tritium_o_mat: StandardMaterial3D = null
 static var _s_grenade_mat: StandardMaterial3D = null
+static var _s_pap_mat: StandardMaterial3D = null
 static var _s_weapon_mat_cache: Dictionary = {}
+static var _s_weapon_geom_cache: Dictionary = {}
 
 var _sh_rest_pos: Vector3 = Vector3.ZERO
 var _sh_rest_valid: bool = false
@@ -258,7 +260,9 @@ static func clear_static_caches() -> void:
 	_s_sight_pap_mat = null
 	_s_sight_tritium_g_mat = null
 	_s_sight_tritium_o_mat = null
+	_s_pap_mat = null
 	_s_weapon_mat_cache.clear()
+	_s_weapon_geom_cache.clear()
 
 func _exit_tree() -> void:
 	_decal_pool.clear()
@@ -1780,110 +1784,155 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	if meshes.is_empty():
 		return
 
-	var min_v := Vector3(INF, INF, INF)
-	var max_v := Vector3(-INF, -INF, -INF)
-	var all_verts: Array[Vector3] = []
-	for m in meshes:
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if is_decor_mesh_name(m.name):
-			m.visible = false
-			continue
-		if m.mesh == null:
-			continue
-		var rel_xform: Transform3D = _rel_transform_to(m, root)
-		var bb: AABB = m.mesh.get_aabb()
-		for corner_i in 8:
-			var pt: Vector3 = rel_xform * bb.get_endpoint(corner_i)
-			min_v = min_v.min(pt)
-			max_v = max_v.max(pt)
-		for s in m.mesh.get_surface_count():
-			var arrs: Array = m.mesh.surface_get_arrays(s)
-			if arrs.size() > Mesh.ARRAY_VERTEX and arrs[Mesh.ARRAY_VERTEX] is PackedVector3Array:
-				var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
-				var step := maxi(1, verts.size() / 450)
-				var vi := 0
-				while vi < verts.size():
-					all_verts.append(rel_xform * verts[vi])
-					vi += step
-
-	var sz := max_v - min_v
-	if not is_finite(sz.x) or sz.length() < 0.001:
-		return
-	var major := maxf(sz.x, maxf(sz.z, 0.05))
-	var scale_f := target_len / major
-	var center := (min_v + max_v) * 0.5
 	var skin_id := GameData.get_weapon_skin_id(current_weapon)
 	var rot_y := GameData.skin_rot_y(current_weapon, skin_id if is_skin_glb else "standard")
+	var geom_key := "%s|%s|%.3f|%.3f" % [current_weapon, model_path, target_len, rot_y]
+	var scale_f := 1.0
+	var center := Vector3.ZERO
+	var nmin := Vector3(-0.04, -0.08, -target_len * 0.5)
+	var nmax := Vector3(0.04, 0.08, target_len * 0.5)
+	var sight_y := 0.08
+	var grip_y := 0.0
+	var grip_z := 0.0
 
-	# Transform sampled vertices into normalized (-Z = muzzle, +Z = rear) centered coords
-	var xf_norm := Transform3D(Basis(Vector3.UP, rot_y).scaled(Vector3.ONE * scale_f), Vector3.ZERO)
-	var nmin := Vector3(INF, INF, INF)
-	var nmax := Vector3(-INF, -INF, -INF)
-	var nverts: Array[Vector3] = []
-	for v in all_verts:
-		var nv := xf_norm * (v - center)
-		nverts.append(nv)
-		nmin = nmin.min(nv)
-		nmax = nmax.max(nv)
-
-	var spec: Dictionary = WEAPON_SPECS.get(current_weapon, WEAPON_SPECS["rifle"])
-	var grip_pct := float(spec["grip_pct"])
-	var forend_pct := float(spec["forend_pct"])
-	var grip_rise := float(spec["grip_rise"])
-	var z_len := maxf(0.05, nmax.z - nmin.z)
-
-	# Grip Z along normalized model (+Z rear -> -Z muzzle): 0% is nmax.z, 100% is nmin.z
-	var grip_z := nmax.z - grip_pct * z_len
-	var grip_top_y := -INF
-	var grip_bot_y := INF
-	for nv in nverts:
-		if absf(nv.z - grip_z) <= 0.045 and absf(nv.x) <= 0.04:
-			grip_top_y = maxf(grip_top_y, nv.y)
-			grip_bot_y = minf(grip_bot_y, nv.y)
-	if not is_finite(grip_top_y):
-		grip_top_y = nmax.y * 0.7
-		grip_bot_y = nmin.y
-	# Place palm pocket high on pistol grip tang so index finger sits cleanly on trigger guard
-	var grip_y := clampf(grip_bot_y + grip_rise, grip_bot_y - 0.020, grip_top_y - 0.024)
-	_cur_grip_local = Vector3(0.0, grip_y, grip_z)
-
-	# Sight line height relative to grip pocket (top of iron sights / scope at receiver)
-	var sight_y := -INF
-	for nv in nverts:
-		if absf(nv.z - (grip_z - 0.03)) <= 0.10 and absf(nv.x) <= 0.028:
-			sight_y = maxf(sight_y, nv.y)
-	if not is_finite(sight_y):
-		sight_y = nmax.y
-	_cur_sight_above_grip = clampf(sight_y - grip_y, 0.065, 0.22)
-
-	# Left hand target in GripMount local space (-Z forward, +Y up, -X left)
-	_cur_is_pistol = forend_pct < 0.0
-	_cur_left_mode = str(spec.get("left_mode", "cup" if _cur_is_pistol else "handguard"))
-	if _cur_is_pistol:
-		_cur_forend_local = Vector3(0.004, -0.022, 0.016)
-		_cur_mag_local = Vector3(0.0, -0.072, 0.012)
+	if _s_weapon_geom_cache.has(geom_key):
+		for m in meshes:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if is_decor_mesh_name(m.name):
+				m.visible = false
+		var gc: Dictionary = _s_weapon_geom_cache[geom_key]
+		scale_f = float(gc["scale_f"])
+		center = gc["center"]
+		nmin = gc["nmin"]
+		nmax = gc["nmax"]
+		sight_y = float(gc["sight_y"])
+		grip_y = float(gc["grip_y"])
+		grip_z = float(gc["grip_z"])
+		_cur_grip_local = gc["grip_local"]
+		_cur_sight_above_grip = float(gc["sight_above"])
+		_cur_is_pistol = bool(gc["is_pistol"])
+		_cur_left_mode = str(gc["left_mode"])
+		_cur_forend_local = gc["forend_local"]
+		_cur_mag_local = gc["mag_local"]
 	else:
-		var fore_z := nmax.z - forend_pct * z_len
-		var fore_bot_y := INF
-		for nv in nverts:
-			if absf(nv.z - fore_z) <= 0.038 and absf(nv.x) <= 0.045:
-				fore_bot_y = minf(fore_bot_y, nv.y)
-		if not is_finite(fore_bot_y):
-			fore_bot_y = grip_y + 0.015
-		# Place wrist directly UNDER centerline of handguard/foregrip (+X compensates wrist-to-palm offset so fingers wrap underside cleanly)
-		var handguard_y := clampf(fore_bot_y, grip_y - 0.022, grip_top_y - 0.022)
-		var x_lat := 0.038 if _cur_left_mode == "foregrip" else 0.044
-		var z_rel := clampf(fore_z - grip_z, -0.32, -0.10)
-		_cur_forend_local = Vector3(x_lat, (handguard_y - grip_y) - 0.006, z_rel)
-		_cur_mag_local = Vector3(0.018, -0.088, clampf(z_rel * 0.45, -0.16, -0.05))
+		var min_v := Vector3(INF, INF, INF)
+		var max_v := Vector3(-INF, -INF, -INF)
+		var all_verts: Array[Vector3] = []
+		for m in meshes:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if is_decor_mesh_name(m.name):
+				m.visible = false
+				continue
+			if m.mesh == null:
+				continue
+			var rel_xform: Transform3D = _rel_transform_to(m, root)
+			var bb: AABB = m.mesh.get_aabb()
+			for corner_i in 8:
+				var pt: Vector3 = rel_xform * bb.get_endpoint(corner_i)
+				min_v = min_v.min(pt)
+				max_v = max_v.max(pt)
+			for s in m.mesh.get_surface_count():
+				var arrs: Array = m.mesh.surface_get_arrays(s)
+				if arrs.size() > Mesh.ARRAY_VERTEX and arrs[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+					var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+					var step := maxi(1, verts.size() / 450)
+					var vi := 0
+					while vi < verts.size():
+						all_verts.append(rel_xform * verts[vi])
+						vi += step
 
-	# Automatic AABB validation: guarantee LeftHandAnchor stays cleanly inside weapon's physical bounds
-	var aabb_min := nmin - _cur_grip_local
-	var aabb_max := nmax - _cur_grip_local
-	if not _cur_is_pistol:
-		_cur_forend_local.x = clampf(_cur_forend_local.x, aabb_min.x - 0.020, aabb_max.x + 0.055)
-		_cur_forend_local.y = clampf(_cur_forend_local.y, aabb_min.y - 0.035, aabb_max.y - 0.012)
-		_cur_forend_local.z = clampf(_cur_forend_local.z, maxf(aabb_min.z + 0.04, -0.32), aabb_max.z - 0.02)
+		var sz := max_v - min_v
+		if not is_finite(sz.x) or sz.length() < 0.001:
+			return
+		var major := maxf(sz.x, maxf(sz.z, 0.05))
+		scale_f = target_len / major
+		center = (min_v + max_v) * 0.5
+
+		# Transform sampled vertices into normalized (-Z = muzzle, +Z = rear) centered coords
+		var xf_norm := Transform3D(Basis(Vector3.UP, rot_y).scaled(Vector3.ONE * scale_f), Vector3.ZERO)
+		nmin = Vector3(INF, INF, INF)
+		nmax = Vector3(-INF, -INF, -INF)
+		var nverts: Array[Vector3] = []
+		for v in all_verts:
+			var nv := xf_norm * (v - center)
+			nverts.append(nv)
+			nmin = nmin.min(nv)
+			nmax = nmax.max(nv)
+
+		var spec: Dictionary = WEAPON_SPECS.get(current_weapon, WEAPON_SPECS["rifle"])
+		var grip_pct := float(spec["grip_pct"])
+		var forend_pct := float(spec["forend_pct"])
+		var grip_rise := float(spec["grip_rise"])
+		var z_len := maxf(0.05, nmax.z - nmin.z)
+
+		# Grip Z along normalized model (+Z rear -> -Z muzzle): 0% is nmax.z, 100% is nmin.z
+		grip_z = nmax.z - grip_pct * z_len
+		var grip_top_y := -INF
+		var grip_bot_y := INF
+		for nv in nverts:
+			if absf(nv.z - grip_z) <= 0.045 and absf(nv.x) <= 0.04:
+				grip_top_y = maxf(grip_top_y, nv.y)
+				grip_bot_y = minf(grip_bot_y, nv.y)
+		if not is_finite(grip_top_y):
+			grip_top_y = nmax.y * 0.7
+			grip_bot_y = nmin.y
+		# Place palm pocket high on pistol grip tang so index finger sits cleanly on trigger guard
+		grip_y = clampf(grip_bot_y + grip_rise, grip_bot_y - 0.020, grip_top_y - 0.024)
+		_cur_grip_local = Vector3(0.0, grip_y, grip_z)
+
+		# Sight line height relative to grip pocket (top of iron sights / scope at receiver)
+		sight_y = -INF
+		for nv in nverts:
+			if absf(nv.z - (grip_z - 0.03)) <= 0.10 and absf(nv.x) <= 0.028:
+				sight_y = maxf(sight_y, nv.y)
+		if not is_finite(sight_y):
+			sight_y = nmax.y
+		_cur_sight_above_grip = clampf(sight_y - grip_y, 0.065, 0.22)
+
+		# Left hand target in GripMount local space (-Z forward, +Y up, -X left)
+		_cur_is_pistol = forend_pct < 0.0
+		_cur_left_mode = str(spec.get("left_mode", "cup" if _cur_is_pistol else "handguard"))
+		if _cur_is_pistol:
+			_cur_forend_local = Vector3(0.004, -0.022, 0.016)
+			_cur_mag_local = Vector3(0.0, -0.072, 0.012)
+		else:
+			var fore_z := nmax.z - forend_pct * z_len
+			var fore_bot_y := INF
+			for nv in nverts:
+				if absf(nv.z - fore_z) <= 0.038 and absf(nv.x) <= 0.045:
+					fore_bot_y = minf(fore_bot_y, nv.y)
+			if not is_finite(fore_bot_y):
+				fore_bot_y = grip_y + 0.015
+			# Place wrist directly UNDER centerline of handguard/foregrip (+X compensates wrist-to-palm offset so fingers wrap underside cleanly)
+			var handguard_y := clampf(fore_bot_y, grip_y - 0.022, grip_top_y - 0.022)
+			var x_lat := 0.038 if _cur_left_mode == "foregrip" else 0.044
+			var z_rel := clampf(fore_z - grip_z, -0.32, -0.10)
+			_cur_forend_local = Vector3(x_lat, (handguard_y - grip_y) - 0.006, z_rel)
+			_cur_mag_local = Vector3(0.018, -0.088, clampf(z_rel * 0.45, -0.16, -0.05))
+
+		# Automatic AABB validation: guarantee LeftHandAnchor stays cleanly inside weapon's physical bounds
+		var aabb_min := nmin - _cur_grip_local
+		var aabb_max := nmax - _cur_grip_local
+		if not _cur_is_pistol:
+			_cur_forend_local.x = clampf(_cur_forend_local.x, aabb_min.x - 0.020, aabb_max.x + 0.055)
+			_cur_forend_local.y = clampf(_cur_forend_local.y, aabb_min.y - 0.035, aabb_max.y - 0.012)
+			_cur_forend_local.z = clampf(_cur_forend_local.z, maxf(aabb_min.z + 0.04, -0.32), aabb_max.z - 0.02)
+
+		_s_weapon_geom_cache[geom_key] = {
+			"scale_f": scale_f,
+			"center": center,
+			"nmin": nmin,
+			"nmax": nmax,
+			"sight_y": sight_y,
+			"grip_y": grip_y,
+			"grip_z": grip_z,
+			"grip_local": _cur_grip_local,
+			"sight_above": _cur_sight_above_grip,
+			"is_pistol": _cur_is_pistol,
+			"left_mode": _cur_left_mode,
+			"forend_local": _cur_forend_local,
+			"mag_local": _cur_mag_local,
+		}
 
 	var offset_node := Node3D.new()
 	root.add_child(offset_node)
@@ -2141,6 +2190,23 @@ func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictio
 				orig_tex = (orig as StandardMaterial3D).albedo_texture
 
 			var cache_key := "%s|%s|%s|%d|%d" % [current_weapon, skin_id, "pap" if is_pap else "std", mi_idx, s]
+			if is_pap:
+				if _s_pap_mat == null:
+					_s_pap_mat = StandardMaterial3D.new()
+					_s_pap_mat.albedo_color = Color("#c084fc")
+					_s_pap_mat.emission_enabled = true
+					_s_pap_mat.emission = Color("#7e22ce")
+					_s_pap_mat.emission_energy_multiplier = 1.15
+					_s_pap_mat.metallic = 0.72
+					_s_pap_mat.roughness = 0.24
+					if _s_gun_normal_tex and not OS.has_feature("web"):
+						_s_pap_mat.normal_enabled = true
+						_s_pap_mat.normal_texture = _s_gun_normal_tex
+						_s_pap_mat.normal_scale = 0.35
+						_s_pap_mat.uv1_triplanar = true
+						_s_pap_mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
+				m.set_surface_override_material(s, _s_pap_mat)
+				continue
 			if _s_weapon_mat_cache.has(cache_key):
 				m.set_surface_override_material(s, _s_weapon_mat_cache[cache_key])
 				continue
@@ -2154,15 +2220,7 @@ func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictio
 			if _s_gun_rough_tex:
 				mat.roughness_texture = _s_gun_rough_tex
 
-			if is_pap:
-				mat.albedo_color = Color("#c084fc")
-				mat.emission_enabled = true
-				mat.emission = Color("#7e22ce")
-				mat.emission_energy_multiplier = 1.15
-				mat.metallic = 0.72
-				mat.roughness = 0.24
-				mat.normal_scale = 0.35
-			elif skin_id != "standard" and (s == 0 or (not ("wood" in orig_name) and not ("brown" in orig_name) and not ("grip" in orig_name))):
+			if skin_id != "standard" and (s == 0 or (not ("wood" in orig_name) and not ("brown" in orig_name) and not ("grip" in orig_name))):
 				var rar := str(skin.get("rarity", "COMUM"))
 				var is_mythic := (rar == "MÍTICA")
 				var is_legendary := (rar == "LENDÁRIA")
