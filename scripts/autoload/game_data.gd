@@ -491,7 +491,7 @@ var save_data := {
 	"master_volume": 0.85,
 	"sfx_muted": false,
 	"invert_y": false,
-	"render_scale": 0.65,
+	"render_scale": 0.85,
 	"graphics_quality": 1,
 	"show_fps": true,
 	"sdk_mutator": "standard",
@@ -553,7 +553,7 @@ func load_save() -> void:
 	save_data["graphics_quality"] = clampi(int(save_data.get("graphics_quality", 1)), 0, 2)
 	if OS.has_feature("web"):
 		save_data["graphics_quality"] = 0
-		save_data["render_scale"] = minf(float(save_data["render_scale"]), 0.60)
+		save_data["render_scale"] = clampf(float(save_data.get("render_scale", 0.85)), 0.72, 1.0)
 	save_data["show_fps"] = bool(save_data.get("show_fps", true))
 	save_data["coins"] = clampi(int(save_data.get("coins", 150)), 0, 50_000_000)
 	save_data["xp"] = maxi(0, int(save_data.get("xp", 0)))

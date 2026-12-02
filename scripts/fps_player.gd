@@ -1125,7 +1125,8 @@ func start_reload() -> void:
 		hands_anim.stop()
 		hands_anim.speed_scale = clampf(0.85 / maxf(0.25, reload_duration), 0.35, 2.2)
 		hands_anim.play("ReloadMag")
-	AudioSynth.play_reload_stage(0)
+	var wtype := str(GameData.WEAPONS.get(current_weapon, {}).get("type", "rifle"))
+	AudioSynth.play_reload_for_duration(wtype, reload_duration)
 	emit_signal("game_message", "RECARREGANDO...", Color("#38bdf8"))
 
 func _update_reload(dt: float) -> void:
@@ -1135,10 +1136,8 @@ func _update_reload(dt: float) -> void:
 	var p := reload_elapsed / maxf(0.18, reload_duration)
 	if p >= 0.45 and reload_stage < 1:
 		reload_stage = 1
-		AudioSynth.play_reload_stage(1)
 	elif p >= 0.72 and reload_stage < 2:
 		reload_stage = 2
-		AudioSynth.play_reload_stage(2)
 	if reload_elapsed >= reload_duration:
 		var st := get_weapon_stats(current_weapon)
 		var a: Dictionary = ammo[current_weapon]
@@ -1149,11 +1148,13 @@ func _update_reload(dt: float) -> void:
 		reloading = false
 		if hands_anim:
 			hands_anim.speed_scale = 1.0
-		AudioSynth.play_reload_stage(3)
+		AudioSynth.stop_reload()
 		emit_signal("stats_changed")
 
 func _switch_to_weapon(target_wid: String) -> void:
 	current_weapon = target_wid
+	if reloading:
+		AudioSynth.stop_reload()
 	reloading = false
 	inspecting = false
 	fire_cooldown = 0.0
@@ -1208,6 +1209,7 @@ func refill_ammo(wep_id: String) -> void:
 	ammo[wep_id] = {"mag": int(st["mag"]), "reserve": int(round(float(GameData.WEAPONS[wep_id]["reserve"]) * pap))}
 	if wep_id == current_weapon and reloading:
 		reloading = false
+		AudioSynth.stop_reload()
 		if hands_anim:
 			hands_anim.speed_scale = 1.0
 			if hands_anim.has_animation("Idle"):
@@ -1301,6 +1303,8 @@ func take_player_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> voi
 			downed = true
 			match_downs += 1
 			bleedout_timer = 30.0
+			if reloading:
+				AudioSynth.stop_reload()
 			reloading = false
 			if is_instance_valid(muzzle_flash):
 				muzzle_flash.visible = false
@@ -1313,6 +1317,8 @@ func take_player_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> voi
 func _finish_downed_death() -> void:
 	downed = false
 	_is_dead = true
+	if reloading:
+		AudioSynth.stop_reload()
 	reloading = false
 	if is_instance_valid(muzzle_flash):
 		muzzle_flash.visible = false

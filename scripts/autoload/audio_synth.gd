@@ -4,6 +4,7 @@ extends Node
 var _players: Array[AudioStreamPlayer] = []
 var _players_3d: Array[AudioStreamPlayer3D] = []
 var _ambient_player: AudioStreamPlayer = null
+var _reload_player: AudioStreamPlayer = null
 var _idx: int = 0
 var _idx_3d: int = 0
 var _sfx_cache: Dictionary = {}
@@ -47,6 +48,10 @@ func _ready() -> void:
 	if is_web:
 		_ambient_player.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
 	add_child(_ambient_player)
+	_reload_player = AudioStreamPlayer.new()
+	if is_web:
+		_reload_player.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
+	add_child(_reload_player)
 	set_master_volume(float(GameData.save_data.get("master_volume", 0.85)))
 	_prebuild_sfx_cache()
 	_load_real_gun_sfx()
@@ -66,8 +71,8 @@ func _load_real_gun_sfx() -> void:
 		"empty": "res://assets/audio/guns/clip_empty.ogg",
 		"melee": "res://assets/audio/guns/knife.ogg",
 		"ricochet_metal": "res://assets/audio/guns/ric1.ogg",
-		"reload_1": "res://assets/audio/guns/pistol_reload.ogg",
-		"reload_2": "res://assets/audio/guns/auto_reload.ogg",
+		"reload_pistol_full": "res://assets/audio/guns/pistol_reload.ogg",
+		"reload_auto_full": "res://assets/audio/guns/auto_reload.ogg",
 	}
 	for k in gun_files.keys():
 		var p := str(gun_files[k])
@@ -88,6 +93,8 @@ func set_master_volume(vol_0_to_1: float) -> void:
 			p3.volume_db = db
 	if is_instance_valid(_ambient_player):
 		_ambient_player.volume_db = -80.0 if _master_vol <= 0.005 else clampf(linear_to_db(_master_vol * 0.18), -50.0, -8.0)
+	if is_instance_valid(_reload_player):
+		_reload_player.volume_db = db
 
 func _prebuild_sfx_cache() -> void:
 	_sfx_cache["shot_pistol"] = _bake_layers([
@@ -488,8 +495,36 @@ func play_zombie_scream() -> void:
 	if DisplayServer.get_name() != "headless":
 		_play_cached("zombie_scream", 900, 0.12)
 
+func play_reload_for_duration(wep_type: String, duration: float) -> void:
+	if _master_vol <= 0.005 or not is_instance_valid(_reload_player):
+		return
+	var key := "reload_pistol_full" if (wep_type == "pistol" or wep_type == "smg") else "reload_auto_full"
+	if not _sfx_cache.has(key):
+		key = "reload_0"
+	if not _sfx_cache.has(key):
+		return
+	var st: AudioStream = _sfx_cache[key]
+	var slen := st.get_length()
+	var dur := maxf(0.25, duration)
+	_reload_player.stop()
+	_reload_player.stream = st
+	_reload_player.pitch_scale = clampf(slen / dur, 0.85, 2.2) if slen > 0.1 else 1.0
+	_reload_player.play()
+
+func stop_reload() -> void:
+	if is_instance_valid(_reload_player):
+		_reload_player.stop()
+
 func play_reload_stage(stage: int) -> void:
-	_play_cached("reload_" + str(clampi(stage, 0, 3)), 30)
+	if _master_vol <= 0.005 or not is_instance_valid(_reload_player):
+		return
+	var key := "reload_" + str(clampi(stage, 0, 3))
+	if not _sfx_cache.has(key):
+		return
+	_reload_player.stop()
+	_reload_player.stream = _sfx_cache[key]
+	_reload_player.pitch_scale = 1.0
+	_reload_player.play()
 
 func play_ricochet(is_metal: bool = true) -> void:
 	_play_cached("ricochet_metal" if is_metal else "ricochet_stone", 48, 0.14)
