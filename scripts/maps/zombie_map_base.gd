@@ -270,6 +270,10 @@ func _make_procedural_brick_mat() -> StandardMaterial3D:
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if OS.has_feature("web"):
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	_shared_brick_mat = m
 	return m
 
@@ -277,6 +281,7 @@ func _make_tac_mat(tex_path: String, tint: Color, tri_scale: Vector3, rough: flo
 	var cache_key := "%s|%s|%s|%.2f|%.2f" % [tex_path, tint.to_html(false), str(tri_scale), rough, met]
 	if _shared_tac_mats.has(cache_key):
 		return _shared_tac_mats[cache_key]
+	var is_web := OS.has_feature("web")
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
 	m.uv1_triplanar = true
@@ -284,25 +289,30 @@ func _make_tac_mat(tex_path: String, tint: Color, tri_scale: Vector3, rough: flo
 	m.uv1_scale = tri_scale
 	m.roughness = rough
 	m.metallic = met
+	if is_web:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	if ResourceLoader.exists(tex_path):
 		var t := ResourceLoader.load(tex_path) as Texture2D
 		if t:
 			m.albedo_texture = t
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			if not _normal_tex_cache.has(tex_path):
-				var img := t.get_image()
-				if img and not img.is_empty():
-					var bump := img.duplicate()
-					if bump.is_compressed():
-						bump.decompress()
-					if bump.has_mipmaps():
-						bump.clear_mipmaps()
-					bump.bump_map_to_normal_map(3.2)
-					_normal_tex_cache[tex_path] = ImageTexture.create_from_image(bump)
-			if _normal_tex_cache.has(tex_path):
-				m.normal_enabled = true
-				m.normal_texture = _normal_tex_cache[tex_path]
-				m.normal_scale = 0.70
+			if not is_web:
+				if not _normal_tex_cache.has(tex_path):
+					var img := t.get_image()
+					if img and not img.is_empty():
+						var bump := img.duplicate()
+						if bump.is_compressed():
+							bump.decompress()
+						if bump.has_mipmaps():
+							bump.clear_mipmaps()
+						bump.bump_map_to_normal_map(3.2)
+						_normal_tex_cache[tex_path] = ImageTexture.create_from_image(bump)
+				if _normal_tex_cache.has(tex_path):
+					m.normal_enabled = true
+					m.normal_texture = _normal_tex_cache[tex_path]
+					m.normal_scale = 0.70
 	_shared_tac_mats[cache_key] = m
 	return m
 
@@ -316,11 +326,16 @@ func _make_pbr_mat(pbr_id: String, tint: Color, tri_scale: Vector3, rough_mult: 
 	var rgh_p := base + "_rough.jpg"
 	if not ResourceLoader.exists(alb_p):
 		return _make_tac_mat("res://assets/textures/tactical/concrete.png", tint, tri_scale, rough_mult, met)
+	var is_web := OS.has_feature("web")
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
 	m.albedo_texture = ResourceLoader.load(alb_p) as Texture2D
-	# On WebGL2/browsers, skip normal & roughness maps to cut shader compile time by ~80% and prevent 60% loading freeze
-	if not OS.has_feature("web"):
+	# On WebGL2/browsers, use per-vertex Lambert shading and skip normal/roughness maps for locked 60 FPS
+	if is_web:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+	else:
 		if ResourceLoader.exists(nor_p):
 			m.normal_enabled = true
 			m.normal_texture = ResourceLoader.load(nor_p) as Texture2D
@@ -921,44 +936,46 @@ func _add_window_alcove(prefix: String, win_pos: Vector3, rot_y: float, wall_thi
 	cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	aroot.add_child(cone_mi)
 
-	# 1. Overhead corridor key spot (mid-corridor looking down & slightly back into rear door)
-	var spot := SpotLight3D.new()
-	spot.name = "AlcSpotLight"
-	spot.position = Vector3(0.0, bulb_y - 0.06, lamp_z)
-	spot.basis = Basis.looking_at(Vector3(0.0, -1.0, -0.32).normalized(), Vector3.UP)
-	spot.light_color = light_col
-	spot.light_energy = 4.6
-	spot.spot_range = 7.6
-	spot.spot_angle = 72.0
-	spot.spot_attenuation = 0.72
-	spot.shadow_enabled = false
-	aroot.add_child(spot)
+	# On WebGL2, skip the 3 per-window SpotLight3Ds (9 windows x 3 = 27 dynamic lights!) to lock 60 FPS
+	if not OS.has_feature("web"):
+		# 1. Overhead corridor key spot (mid-corridor looking down & slightly back into rear door)
+		var spot := SpotLight3D.new()
+		spot.name = "AlcSpotLight"
+		spot.position = Vector3(0.0, bulb_y - 0.06, lamp_z)
+		spot.basis = Basis.looking_at(Vector3(0.0, -1.0, -0.32).normalized(), Vector3.UP)
+		spot.light_color = light_col
+		spot.light_energy = 4.6
+		spot.spot_range = 7.6
+		spot.spot_angle = 72.0
+		spot.spot_attenuation = 0.72
+		spot.shadow_enabled = false
+		aroot.add_child(spot)
 
-	# 2. Window-side front-fill spot (illuminates approaching zombie's face, eyes, chest & alcove corners)
-	var spot_fill := SpotLight3D.new()
-	spot_fill.name = "AlcFrontFill"
-	spot_fill.position = Vector3(0.0, 1.82, start_out - 0.14)
-	spot_fill.basis = Basis.looking_at(Vector3(0.0, -0.18, -1.0).normalized(), Vector3.UP)
-	spot_fill.light_color = fill_col
-	spot_fill.light_energy = 2.9
-	spot_fill.spot_range = 6.2
-	spot_fill.spot_angle = 66.0
-	spot_fill.spot_attenuation = 0.66
-	spot_fill.shadow_enabled = false
-	aroot.add_child(spot_fill)
+		# 2. Window-side front-fill spot (illuminates approaching zombie's face, eyes, chest & alcove corners)
+		var spot_fill := SpotLight3D.new()
+		spot_fill.name = "AlcFrontFill"
+		spot_fill.position = Vector3(0.0, 1.82, start_out - 0.14)
+		spot_fill.basis = Basis.looking_at(Vector3(0.0, -0.18, -1.0).normalized(), Vector3.UP)
+		spot_fill.light_color = fill_col
+		spot_fill.light_energy = 2.9
+		spot_fill.spot_range = 6.2
+		spot_fill.spot_angle = 66.0
+		spot_fill.spot_attenuation = 0.66
+		spot_fill.shadow_enabled = false
+		aroot.add_child(spot_fill)
 
-	# 3. Gentle inward corridor spill onto barricade planks, window trim frame & nearby floor
-	var spot_spill := SpotLight3D.new()
-	spot_spill.name = "AlcWindowSpill"
-	spot_spill.position = Vector3(0.0, 2.12, start_out - 0.45)
-	spot_spill.basis = Basis.looking_at(Vector3(0.0, -0.38, 1.0).normalized(), Vector3.UP)
-	spot_spill.light_color = light_col
-	spot_spill.light_energy = 1.85
-	spot_spill.spot_range = 4.0
-	spot_spill.spot_angle = 72.0
-	spot_spill.spot_attenuation = 0.85
-	spot_spill.shadow_enabled = false
-	aroot.add_child(spot_spill)
+		# 3. Gentle inward corridor spill onto barricade planks, window trim frame & nearby floor
+		var spot_spill := SpotLight3D.new()
+		spot_spill.name = "AlcWindowSpill"
+		spot_spill.position = Vector3(0.0, 2.12, start_out - 0.45)
+		spot_spill.basis = Basis.looking_at(Vector3(0.0, -0.38, 1.0).normalized(), Vector3.UP)
+		spot_spill.light_color = light_col
+		spot_spill.light_energy = 1.85
+		spot_spill.spot_range = 4.0
+		spot_spill.spot_angle = 72.0
+		spot_spill.spot_attenuation = 0.85
+		spot_spill.shadow_enabled = false
+		aroot.add_child(spot_spill)
 
 ## Enforces the standard COD Zombies Map Rule: every map automatically receives
 ## Buyable Doors, all 4 Perk-a-Colas, Glowing Chalk Wall-Buys, Mystery Box, Pack-a-Punch & Armory
@@ -1629,7 +1646,8 @@ func _process(delta: float) -> void:
 		var alive_count := _living_zombies_count()
 		if not spawn_queue.is_empty():
 			spawn_timer -= dt
-			if spawn_timer <= 0.0 and alive_count < MAX_ACTIVE_ZOMBIES:
+			var max_active := 14 if OS.has_feature("web") else MAX_ACTIVE_ZOMBIES
+			if spawn_timer <= 0.0 and alive_count < max_active:
 				_spawn_zombie(spawn_queue.pop_front())
 				var sr_mult := maxf(0.4, float(ZombieSDK.get_active_mutator().get("spawn_rate_mult", 1.0)))
 				# Natural BO2 spawn cadence: 1.80s on R1 scaling smoothly down to 0.25s on R20+
@@ -1842,7 +1860,8 @@ func _on_zombie_died(z_node: Node, pos: Vector3, is_boss: bool) -> void:
 	var rem := alive_now + spawn_queue.size()
 	emit_signal("round_changed", GameData.match_round, maxi(0, rem), round_total)
 	# Immediate BO2 replacement trigger when a zombie dies and queue still has pending spawns
-	if (not NetService.is_multiplayer_match() or NetService.is_host()) and not spawn_queue.is_empty() and alive_now < MAX_ACTIVE_ZOMBIES:
+	var max_active_r := 14 if OS.has_feature("web") else MAX_ACTIVE_ZOMBIES
+	if (not NetService.is_multiplayer_match() or NetService.is_host()) and not spawn_queue.is_empty() and alive_now < max_active_r:
 		spawn_timer = 0.0
 	# COD BO2 Zombies: last living zombie of the round enrages (blood-red eyes, fast sprint, feral screams)
 	if spawn_queue.is_empty() and alive_now == 1:
@@ -2510,7 +2529,7 @@ func _apply_world_atmosphere() -> void:
 		"metro": Color("#52667c"),
 	}
 	env.ambient_light_color = amb_colors.get(map_id, Color("#4e5e70"))
-	env.ambient_light_energy = 1.18 if is_web else (1.08 if map_id == "metro" else 1.02)
+	env.ambient_light_energy = 1.32 if is_web else (1.08 if map_id == "metro" else 1.02)
 	env.ssao_enabled = (gq >= 2) and not is_web
 	if env.ssao_enabled:
 		env.ssao_radius = 1.4

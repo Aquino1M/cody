@@ -40,6 +40,8 @@ window/vsync/vsync_mode=1
 
 common/max_physics_steps_per_frame=4
 common/max_physics_steps_per_frame.web=2
+common/physics_ticks_per_second.web=30
+common/physics_interpolation=true
 
 [input]
 
@@ -163,9 +165,9 @@ occlusion_culling/use_occlusion_culling=true
 renderer/rendering_method.web="gl_compatibility"
 gl_compatibility/driver.web="opengl3"
 scaling_3d/scale.web=0.6
-lights_and_shadows/directional_shadow/size.web=512
+lights_and_shadows/directional_shadow/size.web=0
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.web=0
-lights_and_shadows/positional_shadow/atlas_size.web=512
+lights_and_shadows/positional_shadow/atlas_size.web=0
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality.web=0
 anti_aliasing/quality/msaa_3d.web=0
 textures/vram_compression/import_etc2_astc=true

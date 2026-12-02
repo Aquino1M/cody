@@ -206,8 +206,12 @@ func _build_map_environment() -> void:
 	_place_model(psx + "Props/Fixtures/FIX_ExitSign.gltf", Vector3(-15.2, 4.3, 10.0), 90.0, Vector3(1.4, 1.4, 1.4))
 	_place_model(psx + "Props/Fixtures/FIX_ExitSign.gltf", Vector3(15.2, 4.3, 10.0), -90.0, Vector3(1.4, 1.4, 1.4))
 
-	# 7. Clinical Lighting (7 OmniLights <= 7 WebGL2 budget)
+	# 7. Clinical Lighting (3 wide OmniLights on WebGL2 for locked 60 FPS; 7 on Desktop)
 	var lights := [
+		[Vector3(0.0, 4.3, 18.0), Color("#dff6ff"), 5.2, 42.0],
+		[Vector3(-25.0, 4.3, 6.0), Color("#a7f3d0"), 5.0, 40.0],
+		[Vector3(25.0, 4.3, 6.0), Color("#e0f2fe"), 5.0, 40.0],
+	] if OS.has_feature("web") else [
 		[Vector3(0.0, 4.3, 20.0), Color("#dff6ff"), 4.6, 30.0],
 		[Vector3(0.0, 4.2, -5.0), Color("#93c5fd"), 4.2, 26.0],
 		[Vector3(-27.0, 4.3, 12.0), Color("#a7f3d0"), 4.6, 30.0],
