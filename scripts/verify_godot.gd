@@ -1279,7 +1279,7 @@ func _run_checks() -> void:
 		await _fail("3D Inspector did not return cleanly to unified InventoryOverlay")
 		return
 	main._on_inventory_close()
-	# Verify launching a match spawns player holding the exact equipped Gunsmith weapon ("ak47")
+	# Verify launching a match ALWAYS spawns player with starter 1911 Pistol (COD BO2 rule) while keeping ak47 skin equipped
 	main._on_inv_select_weapon("ak47")
 	main._on_inv_preview_skin("inferno")
 	gd.save_data["owned_skins"]["inferno"] = true
@@ -1289,8 +1289,8 @@ func _run_checks() -> void:
 	for _f in 8:
 		await process_frame
 	var spawn_player: Node = main.active_world.get_node("FPSPlayer") if is_instance_valid(main.active_world) else null
-	if spawn_player == null or spawn_player.current_weapon != "ak47" or gd.get_weapon_skin_id("ak47") != "inferno":
-		await _fail("Entering match did not spawn player with equipped weapon+skin (got %s / %s)" % [str(spawn_player.current_weapon) if spawn_player else "null", gd.get_weapon_skin_id("ak47")])
+	if spawn_player == null or spawn_player.current_weapon != "pistol" or gd.get_weapon_skin_id("ak47") != "inferno":
+		await _fail("Entering match must spawn player with starter pistol while keeping ak47 skin (got %s / %s)" % [str(spawn_player.current_weapon) if spawn_player else "null", gd.get_weapon_skin_id("ak47")])
 		return
 	main._show_main_menu()
 	await process_frame

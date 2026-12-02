@@ -1829,6 +1829,12 @@ func _on_zombie_died(z_node: Node, pos: Vector3, is_boss: bool) -> void:
 	# Immediate BO2 replacement trigger when a zombie dies and queue still has pending spawns
 	if (not NetService.is_multiplayer_match() or NetService.is_host()) and not spawn_queue.is_empty() and alive_now < MAX_ACTIVE_ZOMBIES:
 		spawn_timer = 0.0
+	# COD BO2 Zombies: last living zombie of the round enrages (blood-red eyes, fast sprint, feral screams)
+	if spawn_queue.is_empty() and alive_now == 1:
+		for z in zombies_root.get_children():
+			if is_instance_valid(z) and z.has_method("is_dead") and not z.is_dead() and z.has_method("trigger_last_zombie_enrage"):
+				z.trigger_last_zombie_enrage()
+				break
 	var in_alcove := is_instance_valid(z_node) and str(z_node.get("_win_state")) != ""
 	if not in_alcove and (is_boss or randf() < 0.14):
 		_spawn_powerup(pos + Vector3(0, 0.9, 0))

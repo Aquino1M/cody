@@ -158,6 +158,11 @@ func _prebuild_sfx_cache() -> void:
 	_sfx_cache["zombie_hurt"] = _bake_layers([
 		{"freq": 135.0, "dur": 0.075, "wave": "saw", "gain": 0.20, "slide": 78.0},
 	])
+	_sfx_cache["zombie_scream"] = _bake_layers([
+		{"freq": 420.0, "dur": 0.52, "wave": "saw", "gain": 0.34, "slide": 760.0},
+		{"freq": 210.0, "dur": 0.56, "wave": "square", "gain": 0.26, "slide": 145.0},
+		{"freq": 880.0, "dur": 0.44, "wave": "noise", "gain": 0.30, "slide": 340.0},
+	])
 	_sfx_cache["reload_0"] = _bake_layers([{"freq": 340.0, "dur": 0.05, "wave": "square", "gain": 0.18, "slide": 220.0}])
 	_sfx_cache["reload_1"] = _bake_layers([{"freq": 540.0, "dur": 0.045, "wave": "square", "gain": 0.22, "slide": 680.0}])
 	_sfx_cache["reload_2"] = _bake_layers([{"freq": 880.0, "dur": 0.055, "wave": "saw", "gain": 0.24, "slide": 1120.0}])
@@ -478,6 +483,10 @@ func play_medkit() -> void:
 
 func play_zombie_hurt() -> void:
 	_play_cached("zombie_hurt", 95, 0.14)
+
+func play_zombie_scream() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("zombie_scream", 900, 0.12)
 
 func play_reload_stage(stage: int) -> void:
 	_play_cached("reload_" + str(clampi(stage, 0, 3)), 30)

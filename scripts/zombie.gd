@@ -39,10 +39,13 @@ const PALETTE_TINTS: Array[Color] = [
 static var _type_mats: Dictionary = {}
 static var _eye_mesh: SphereMesh = null
 static var _eye_mat_bo2: StandardMaterial3D = null
+static var _eye_mat_red: StandardMaterial3D = null
 
 static func clear_static_caches() -> void:
 	_type_mats.clear()
 	_eye_mesh = null
+	_eye_mat_bo2 = null
+	_eye_mat_red = null
 	_eye_mat_bo2 = null
 
 @onready var body_col: CollisionShape3D = $CollisionShape3D
@@ -94,6 +97,8 @@ var _stuck_ref_pos: Vector3 = Vector3.ZERO
 var _sidestep_dir: Vector3 = Vector3.ZERO
 var _sidestep_timer: float = 0.0
 var _groan_timer: float = 2.0
+var is_last_enraged: bool = false
+var _scream_timer: float = 0.0
 
 # Window Entry FSM
 var _win_ref: Dictionary = {}
@@ -217,9 +222,12 @@ func setup(_type_id: String, round_num: int, player_ref: Node3D) -> void:
 	_active_status_tint = ""
 
 	_ensure_model_loaded()
+	is_last_enraged = false
+	_scream_timer = 0.0
 	_apply_zombie_tint(_type_tint, Color(0, 0, 0, 0), "base")
 	for em in _eye_meshes:
 		if is_instance_valid(em):
+			em.material_override = _eye_mat_bo2
 			em.visible = true
 
 	# Activate solid physical collision (Layer 3) + raycast-only hitboxes (Layer 4)
@@ -570,7 +578,36 @@ func _sync_move_anim(actual_speed: float) -> void:
 	if anim_player.current_animation != _active_move_anim or not anim_player.is_playing():
 		anim_player.play(_active_move_anim, 0.18)
 
+func trigger_last_zombie_enrage() -> void:
+	if is_last_enraged or is_dead():
+		return
+	is_last_enraged = true
+	speed = maxf(speed * 1.48, 5.6)
+	_anim_style = "sprint"
+	if _eye_mat_red == null:
+		_eye_mat_red = StandardMaterial3D.new()
+		_eye_mat_red.albedo_color = Color("#FF1A1A")
+		_eye_mat_red.emission_enabled = true
+		_eye_mat_red.emission = Color("#FF0000")
+		_eye_mat_red.emission_energy_multiplier = 7.5
+		_eye_mat_red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for em in _eye_meshes:
+		if is_instance_valid(em):
+			em.material_override = _eye_mat_red
+			em.visible = true
+	if _run_anim != "":
+		_active_move_anim = _run_anim
+		if anim_player:
+			anim_player.play(_run_anim, 0.10)
+	_scream_timer = randf_range(2.4, 3.6)
+	AudioSynth.play_zombie_scream()
+
 func _process_chase(dt: float) -> void:
+	if is_last_enraged:
+		_scream_timer -= dt
+		if _scream_timer <= 0.0:
+			_scream_timer = randf_range(2.6, 3.8)
+			AudioSynth.play_zombie_scream()
 	if not is_on_floor():
 		velocity.y -= 20.0 * dt
 	if not is_instance_valid(target_player):

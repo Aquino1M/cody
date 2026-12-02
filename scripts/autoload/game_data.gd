@@ -564,21 +564,21 @@ func load_save() -> void:
 		save_data["equipped_weapon"] = "pistol"
 	if not WEAPONS.has(str(save_data.get("menu_showcase_weapon", ""))):
 		save_data["menu_showcase_weapon"] = str(save_data["equipped_weapon"])
-	# Ensure every unlocked non-standard skin has at least 1 serialized item for Market trading
+	# Strictly derive owned_skins from actual inventory_items (players must win skins in Crates/Market/Pass)
 	var inv: Array = save_data["inventory_items"]
-	var repaired := false
-	for sid in save_data["owned_skins"].keys():
-		if sid != "standard" and WEAPON_SKINS.has(sid) and bool(save_data["owned_skins"][sid]):
-			var has_it := false
-			for it in inv:
-				if str(it.get("skin_id", "")) == sid:
-					has_it = true
-					break
-			if not has_it:
-				add_inventory_item(sid, _default_weapon_for_skin(sid), 0, -1.0, false)
-				repaired = true
-	if repaired:
-		_save_dirty = true
+	var strict_owned := {"standard": true}
+	for it in inv:
+		if typeof(it) == TYPE_DICTIONARY:
+			var sid := str(it.get("skin_id", ""))
+			if sid != "" and WEAPON_SKINS.has(sid):
+				strict_owned[sid] = true
+	save_data["owned_skins"] = strict_owned
+	if not bool(strict_owned.get(str(save_data["equipped_skin"]), false)):
+		save_data["equipped_skin"] = "standard"
+	var by_w: Dictionary = save_data["skin_by_weapon"]
+	for wk in by_w.keys():
+		if not bool(strict_owned.get(str(by_w[wk]), false)):
+			by_w[wk] = "standard"
 
 func _default_weapon_for_skin(sid: String) -> String:
 	if sid == "dragon":

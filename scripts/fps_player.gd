@@ -327,7 +327,8 @@ func reset_player() -> void:
 	consumables = {"medkit": 1, "grenades": 2}
 	active_perks.clear()
 	pack_a_punched.clear()
-	var start_wid: String = GameData.get_equipped_weapon() if GameData else "pistol"
+	# Always start every Zombies match with the starter 1911 Pistol (COD BO2 Zombies rule)
+	var start_wid: String = GameData.get_equipped_weapon() if (inspector_mode and GameData) else "pistol"
 	loadout = [start_wid]
 	current_weapon = start_wid
 	upgrades.clear()
