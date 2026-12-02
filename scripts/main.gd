@@ -852,7 +852,10 @@ func _play_menu_entrance() -> void:
 
 func _show_main_menu() -> void:
 	GameData.flush_save()
+	var was_in_match := in_match or is_instance_valid(active_world)
 	in_match = false
+	if was_in_match and NetService.is_in_room():
+		NetService.leave_room()
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_clear_crate_inspector()

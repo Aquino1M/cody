@@ -27,6 +27,8 @@ var _ws_joined_room_id: String = ""
 var _rtc_bootstrapped: bool = false
 var _rtc_hello_timer: float = 0.0
 var _rtc_ping_timer: float = 0.0
+var _match_hb_timer: float = 0.0
+var _unload_hooked: bool = false
 
 func measure_ping() -> void:
 	if _ping_busy or DisplayServer.get_name() == "headless":
@@ -119,6 +121,34 @@ func connect_ws() -> void:
 	_phx_hb_timer = 0.0
 	_hb_pending_ref = ""
 	_ws.connect_to_url(_ws_url())
+
+func _sync_web_unload_leave() -> void:
+	if not OS.has_feature("web"):
+		return
+	if not _unload_hooked:
+		_unload_hooked = true
+		JavaScriptBridge.eval("""
+		(function(){
+		  if (window.__codyUnloadHook) return;
+		  window.__codyUnloadHook = true;
+		  window.addEventListener('pagehide', function(){
+		    var info = window.__codyLeaveInfo;
+		    if (!info || !info.room_id || !info.token) return;
+		    try {
+		      fetch(info.url, {
+		        method: 'POST', keepalive: true,
+		        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + info.token},
+		        body: JSON.stringify({room_id: info.room_id})
+		      });
+		    } catch(e){}
+		  });
+		})();
+		""", true)
+	if is_in_room() and MarketService.server_mode != "local_node" and MarketService.auth_token != "":
+		var payload := JSON.stringify({"url": MarketService.api_base + "/api/rooms/leave", "token": MarketService.auth_token, "room_id": get_room_id()})
+		JavaScriptBridge.eval("window.__codyLeaveInfo = " + payload + ";", true)
+	else:
+		JavaScriptBridge.eval("window.__codyLeaveInfo = null;", true)
 
 func _join_current_room_topic() -> void:
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or not _ws_is_supabase or not is_in_room():
@@ -285,6 +315,11 @@ func _process(delta: float) -> void:
 			if _phx_hb_timer >= 5.0:
 				_phx_hb_timer = 0.0
 				_send_ws_heartbeat()
+		if is_multiplayer_match() and is_host() and MarketService.server_mode != "local_node":
+			_match_hb_timer += delta
+			if _match_hb_timer >= 25.0:
+				_match_hb_timer = 0.0
+				MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/current?room_id=" + get_room_id().uri_encode(), {}, false)
 		while _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(pkt)
@@ -517,6 +552,7 @@ func create_room(room_name: String, map_id: String, is_private: bool = false, ma
 			ws_port = int(resp.get("ws_port", 8061))
 			current_room = resp.get("room", {})
 			_last_poll_status = str(current_room.get("status", "waiting"))
+			_sync_web_unload_leave()
 			connect_ws()
 			emit_signal("room_changed", current_room)
 		return resp
@@ -558,6 +594,7 @@ func join_room(room_id: String = "", code: String = "") -> Dictionary:
 			ws_port = int(resp.get("ws_port", 8061))
 			current_room = resp.get("room", {})
 			_last_poll_status = str(current_room.get("status", "waiting"))
+			_sync_web_unload_leave()
 			connect_ws()
 			emit_signal("room_changed", current_room)
 		return resp
@@ -683,6 +720,8 @@ func leave_room() -> void:
 	var rid := get_room_id()
 	current_room = {}
 	_last_poll_status = ""
+	_match_hb_timer = 0.0
+	_sync_web_unload_leave()
 	if MarketService.server_mode != "local_node":
 		await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {"room_id": rid}, _can_probe_http())
 	else:

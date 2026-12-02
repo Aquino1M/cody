@@ -308,8 +308,9 @@ Deno.serve(async (req: Request) => {
 
   // ---------------- Multiplayer Rooms (Backed by Supabase Postgres + Realtime Broadcast) ----------------
   const nowSec = Date.now() / 1000;
-  // Prune stale rooms (> 30 min idle)
-  await sb.from("cz_rooms").delete().lt("updated_at", nowSec - 1800);
+  // Prune stale rooms: playing rooms without heartbeat > 65s, waiting rooms idle > 180s
+  await sb.from("cz_rooms").delete().eq("status", "playing").lt("updated_at", nowSec - 65);
+  await sb.from("cz_rooms").delete().eq("status", "waiting").lt("updated_at", nowSec - 180);
 
   if (path === "/api/rooms/list") {
     const usr = await requireUser();
@@ -324,6 +325,9 @@ Deno.serve(async (req: Request) => {
     const rid = url.searchParams.get("room_id") ?? "";
     if (!rid) return json({ ok: true, room: {} });
     const { data: room } = await sb.from("cz_rooms").select("*").eq("id", rid).maybeSingle();
+    if (room && room.host === usr.username) {
+      await sb.from("cz_rooms").update({ updated_at: nowSec }).eq("id", rid);
+    }
     return json({ ok: true, room: room ?? {}, realtime: true });
   }
 
@@ -406,7 +410,7 @@ Deno.serve(async (req: Request) => {
     const { data: room } = await sb.from("cz_rooms").select("*").eq("id", rid).maybeSingle();
     if (!room) return json({ ok: true });
     const plist = (Array.isArray(room.players) ? room.players : []).filter((p: Record<string, unknown>) => p.username !== usr.username);
-    if (plist.length === 0) {
+    if (plist.length === 0 || (room.status === "playing" && room.host === usr.username)) {
       await sb.from("cz_rooms").delete().eq("id", rid);
     } else {
       const nextHost = room.host === usr.username ? plist[0] : null;
