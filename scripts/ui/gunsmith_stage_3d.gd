@@ -43,7 +43,7 @@ var _last_sig: String = ""
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	stretch = true
-	stretch_shrink = 1
+	stretch_shrink = 2 if OS.has_feature("web") else 1
 	custom_minimum_size = Vector2(340, 260)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -73,10 +73,10 @@ func _build_stage() -> void:
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
 	_vp.transparent_bg = false
-	_vp.size = Vector2i(640, 400) if is_web else Vector2i(720, 480)
+	_vp.size = Vector2i(480, 300) if is_web else Vector2i(720, 480)
 	var gq := clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
 	_vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
-	_vp.scaling_3d_scale = 0.85 if is_web else 1.0
+	_vp.scaling_3d_scale = 0.65 if is_web else 1.0
 	_vp.positional_shadow_atlas_size = 0 if is_web else 1024
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
@@ -119,18 +119,19 @@ func _build_stage() -> void:
 	_rim_light.light_energy = 1.25
 	_world.add_child(_rim_light)
 
-	var fill_l := DirectionalLight3D.new()
-	fill_l.rotation_degrees = Vector3(-14.0, 18.0, 0.0)
-	fill_l.light_color = Color("#dbeafe")
-	fill_l.light_energy = 0.62
-	_world.add_child(fill_l)
+	if not is_web:
+		var fill_l := DirectionalLight3D.new()
+		fill_l.rotation_degrees = Vector3(-14.0, 18.0, 0.0)
+		fill_l.light_color = Color("#dbeafe")
+		fill_l.light_energy = 0.62
+		_world.add_child(fill_l)
 
-	_accent_omni = OmniLight3D.new()
-	_accent_omni.position = Vector3(0.35, 0.45, -1.05)
-	_accent_omni.light_color = Color("#FF6A00")
-	_accent_omni.light_energy = 0.85
-	_accent_omni.omni_range = 3.2
-	_world.add_child(_accent_omni)
+		_accent_omni = OmniLight3D.new()
+		_accent_omni.position = Vector3(0.35, 0.45, -1.05)
+		_accent_omni.light_color = Color("#FF6A00")
+		_accent_omni.light_energy = 0.85
+		_accent_omni.omni_range = 3.2
+		_world.add_child(_accent_omni)
 
 	# Sleek Gunmetal/Obsidian Turntable Pedestal + Luminous Rarity Rim (positioned cleanly above stats bar)
 	var plinth_mat := StandardMaterial3D.new()
@@ -197,31 +198,32 @@ func _build_stage() -> void:
 	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_world.add_child(back)
 
-	# Subtle Floating Studio Dust MultiMesh (Single Draw Call)
-	_dust_mm = MultiMeshInstance3D.new()
-	var d_mm := MultiMesh.new()
-	d_mm.transform_format = MultiMesh.TRANSFORM_3D
-	d_mm.instance_count = 20
-	var d_box := BoxMesh.new()
-	d_box.size = Vector3(0.009, 0.009, 0.009)
-	var d_mat := StandardMaterial3D.new()
-	d_mat.albedo_color = Color(1.0, 0.72, 0.35, 0.65)
-	d_mat.emission_enabled = true
-	d_mat.emission = Color("#ff8822")
-	d_mat.emission_energy_multiplier = 1.8
-	d_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	d_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	d_mm.mesh = d_box
-	_dust_mm.material_override = d_mat
-	_dust_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_dust_mm.multimesh = d_mm
-	_world.add_child(_dust_mm)
-	for i in 20:
-		_dust_data.append({
-			"pos": Vector3(randf_range(-1.1, 1.1), randf_range(-0.35, 0.65), randf_range(-0.9, 0.6)),
-			"spd": randf_range(0.06, 0.18),
-			"ph": randf_range(0.0, TAU),
-		})
+	# Subtle Floating Studio Dust MultiMesh (Desktop only — zero overhead on WebGL2)
+	if not is_web:
+		_dust_mm = MultiMeshInstance3D.new()
+		var d_mm := MultiMesh.new()
+		d_mm.transform_format = MultiMesh.TRANSFORM_3D
+		d_mm.instance_count = 20
+		var d_box := BoxMesh.new()
+		d_box.size = Vector3(0.009, 0.009, 0.009)
+		var d_mat := StandardMaterial3D.new()
+		d_mat.albedo_color = Color(1.0, 0.72, 0.35, 0.65)
+		d_mat.emission_enabled = true
+		d_mat.emission = Color("#ff8822")
+		d_mat.emission_energy_multiplier = 1.8
+		d_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		d_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		d_mm.mesh = d_box
+		_dust_mm.material_override = d_mat
+		_dust_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_dust_mm.multimesh = d_mm
+		_world.add_child(_dust_mm)
+		for i in 20:
+			_dust_data.append({
+				"pos": Vector3(randf_range(-1.1, 1.1), randf_range(-0.35, 0.65), randf_range(-0.9, 0.6)),
+				"spd": randf_range(0.06, 0.18),
+				"ph": randf_range(0.0, TAU),
+			})
 
 	_cam = Camera3D.new()
 	_cam.fov = 40.0

@@ -2163,25 +2163,53 @@ func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictio
 				mat.roughness = 0.24
 				mat.normal_scale = 0.35
 			elif skin_id != "standard" and (s == 0 or (not ("wood" in orig_name) and not ("brown" in orig_name) and not ("grip" in orig_name))):
-				var skin_col := Color(str(skin["color"])).lerp(Color("#1f242c"), 0.34)
+				var rar := str(skin.get("rarity", "COMUM"))
+				var is_mythic := (rar == "MÍTICA")
+				var is_legendary := (rar == "LENDÁRIA")
+				var is_epic := (rar == "ÉPICA")
+				var is_gold := (skin_id == "gold")
+				var raw_col := Color(str(skin["color"]))
+				var skin_col := raw_col if (is_legendary or is_mythic or skin_tex != null) else raw_col.lerp(Color("#1f242c"), 0.16)
 				var primary := (s == 0)
-				if skin_tex != null and primary:
+				if skin_tex != null:
 					mat.albedo_texture = skin_tex
-					mat.albedo_color = Color("#cbd5e1").lerp(skin_col, 0.22)
+					mat.albedo_color = Color.WHITE if primary else Color.WHITE.lerp(skin_col, 0.25)
 					mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 					mat.uv1_triplanar = true
-					mat.uv1_scale = Vector3(1.4, 1.4, 1.4)
+					mat.uv1_scale = Vector3(1.85, 1.85, 1.85) if primary else Vector3(2.2, 2.2, 2.2)
 				elif not primary:
-					mat.albedo_color = orig_col.lerp(skin_col, 0.42)
+					mat.albedo_color = orig_col.lerp(skin_col, 0.55)
 				else:
 					mat.albedo_color = skin_col
-				mat.metallic = 0.38 if primary else 0.28
-				mat.roughness = 0.38 if primary else 0.48
-				mat.normal_scale = 0.20
+				if is_gold:
+					mat.metallic = 0.94 if primary else 0.78
+					mat.roughness = 0.14 if primary else 0.22
+				elif is_mythic:
+					mat.metallic = 0.84 if primary else 0.65
+					mat.roughness = 0.16 if primary else 0.24
+				elif is_legendary:
+					mat.metallic = 0.72 if primary else 0.56
+					mat.roughness = 0.18 if primary else 0.28
+				elif is_epic:
+					mat.metallic = 0.56 if primary else 0.42
+					mat.roughness = 0.26 if primary else 0.36
+				else:
+					mat.metallic = 0.36 if primary else 0.26
+					mat.roughness = 0.42 if primary else 0.52
+				if (is_legendary or is_mythic) and not OS.has_feature("web"):
+					mat.clearcoat_enabled = true
+					mat.clearcoat = 0.85
+					mat.clearcoat_roughness = 0.14
+				mat.normal_scale = 0.22
 				if str(skin["emissive"]) != "":
 					mat.emission_enabled = true
-					mat.emission = Color(str(skin["emissive"]))
-					mat.emission_energy_multiplier = 0.03 if primary else 0.015
+					if skin_tex != null and (is_legendary or is_mythic or is_epic):
+						mat.emission_texture = skin_tex
+						mat.emission = Color.WHITE.lerp(Color(str(skin["emissive"])), 0.35)
+					else:
+						mat.emission = Color(str(skin["emissive"]))
+					var em_str := 0.52 if is_mythic else (0.28 if is_legendary else (0.14 if is_epic else 0.08))
+					mat.emission_energy_multiplier = em_str if primary else (em_str * 0.45)
 			else:
 				if "pink" in orig_name:
 					orig_col = Color("#242a33")

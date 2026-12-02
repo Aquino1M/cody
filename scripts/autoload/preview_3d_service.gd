@@ -258,24 +258,37 @@ static func populate_weapon_node(holder: Node3D, weapon_id: String, skin_id: Str
 			var orig_name := str(orig.resource_name).to_lower() if orig else ""
 			var mat := StandardMaterial3D.new()
 			if skin_id != "standard":
+				var rar := str(sk.get("rarity", "COMUM"))
+				var is_mythic := (rar == "MÍTICA")
+				var is_legendary := (rar == "LENDÁRIA")
+				var is_epic := (rar == "ÉPICA")
+				var is_gold := (skin_id == "gold")
 				var is_wood_or_grip := ("wood" in orig_name) or ("brown" in orig_name) or ("grip" in orig_name)
 				if s == 0 or not is_wood_or_grip:
 					var primary := (s == 0)
-					if skin_tex and primary:
+					if skin_tex:
 						mat.albedo_texture = skin_tex
-						mat.albedo_color = Color.WHITE.lerp(skin_col, 0.20)
+						mat.albedo_color = Color.WHITE if primary else Color.WHITE.lerp(skin_col, 0.22)
 						mat.uv1_triplanar = true
-						mat.uv1_scale = Vector3(2.2, 2.2, 2.2)
+						mat.uv1_scale = Vector3(1.85, 1.85, 1.85)
 					elif orig is StandardMaterial3D and not primary:
 						mat.albedo_color = skin_col.lerp((orig as StandardMaterial3D).albedo_color, 0.18)
 					else:
 						mat.albedo_color = skin_col if primary else skin_col.darkened(0.08)
-					mat.metallic = 0.66 if primary else 0.58
-					mat.roughness = 0.26 if primary else 0.32
+					mat.metallic = 0.92 if is_gold else (0.82 if (is_mythic or is_legendary) else (0.62 if is_epic else 0.45))
+					mat.roughness = 0.14 if is_gold else (0.18 if (is_mythic or is_legendary) else (0.26 if is_epic else 0.36))
+					if (is_legendary or is_mythic) and not OS.has_feature("web"):
+						mat.clearcoat_enabled = true
+						mat.clearcoat = 0.85
+						mat.clearcoat_roughness = 0.14
 					if str(sk["emissive"]) != "":
 						mat.emission_enabled = true
-						mat.emission = Color(str(sk["emissive"]))
-						mat.emission_energy_multiplier = 0.10 if primary else 0.08
+						if skin_tex != null and (is_legendary or is_mythic or is_epic):
+							mat.emission_texture = skin_tex
+							mat.emission = Color.WHITE.lerp(Color(str(sk["emissive"])), 0.35)
+						else:
+							mat.emission = Color(str(sk["emissive"]))
+						mat.emission_energy_multiplier = 0.48 if is_mythic else (0.28 if is_legendary else (0.14 if is_epic else 0.08))
 				else:
 					if orig is StandardMaterial3D:
 						var std_w := orig as StandardMaterial3D
