@@ -1686,7 +1686,7 @@ func _living_zombies_count() -> int:
 	return n
 
 func _acquire_pooled_zombie() -> CharacterBody3D:
-	# 1. Prefer an idle pooled zombie
+	# 1. Prefer an idle pooled zombie (already finished death animation & sank underground)
 	var valid_count := 0
 	for z in _zombie_pool:
 		if is_instance_valid(z):
@@ -1696,11 +1696,26 @@ func _acquire_pooled_zombie() -> CharacterBody3D:
 	if valid_count == 0:
 		_init_zombie_pool()
 		return _zombie_pool[0] if not _zombie_pool.is_empty() else null
-	# 2. Fallback: recycle the oldest dead corpse awaiting cleanup if all 24 slots are busy
+	# 2. Grow pool on demand (up to 20 on Web / 28 on Desktop) so dying corpses ALWAYS finish falling on the floor
+	var max_pool := 20 if OS.has_feature("web") else 28
+	if valid_count < max_pool and is_instance_valid(zombies_root):
+		var nz := ZOMBIE_SCENE.instantiate() as CharacterBody3D
+		nz.name = "ZombiePool_%02d" % valid_count
+		zombies_root.add_child(nz)
+		nz.zombie_died.connect(_on_zombie_died)
+		nz.deactivate_to_pool()
+		_zombie_pool.append(nz)
+		return nz
+	# 3. Last resort only: recycle a corpse that has already been lying dead (< 1.0s left)
+	var oldest: CharacterBody3D = null
+	var lowest_t := 1.0
 	for z in _zombie_pool:
-		if is_instance_valid(z) and z.has_method("is_dead") and z.is_dead():
-			z.deactivate_to_pool()
-			return z
+		if is_instance_valid(z) and z.has_method("is_dead") and z.is_dead() and float(z.get("_death_timer")) < lowest_t:
+			lowest_t = float(z.get("_death_timer"))
+			oldest = z
+	if oldest != null:
+		oldest.deactivate_to_pool()
+		return oldest
 	return null
 
 func _spawn_zombie(_z_type: String = "normal") -> void:
@@ -1726,9 +1741,11 @@ func _spawn_zombie(_z_type: String = "normal") -> void:
 		z.global_position = win.get("approach_pos", win["out_pos"])
 		z.setup("normal", GameData.match_round, player)
 		z.set_window_entry(win, self)
+		z.reset_physics_interpolation()
 	else:
 		z.global_position = Vector3(0.0, 0.2, 24.0)
 		z.setup("normal", GameData.match_round, player)
+		z.reset_physics_interpolation()
 
 func _build_barricade_windows() -> void:
 	windows.clear()

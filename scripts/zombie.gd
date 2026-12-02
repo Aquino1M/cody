@@ -160,13 +160,18 @@ func deactivate_to_pool() -> void:
 	poison_timer = 0.0
 	if anim_player:
 		anim_player.active = false
+	rotation.x = 0.0
+	rotation.z = 0.0
 	global_position = Vector3(0.0, -40.0, 0.0)
+	reset_physics_interpolation()
 
 func setup(_type_id: String, round_num: int, player_ref: Node3D) -> void:
 	# Always enforce 1 single realistic humanoid standard zombie (scale Vector3.ONE, ~1.80m)
 	zombie_type = "normal"
 	is_boss = false
 	scale = Vector3.ONE
+	rotation.x = 0.0
+	rotation.z = 0.0
 	target_player = player_ref
 	last_attacker = player_ref
 	last_weapon_id = ""
@@ -249,6 +254,7 @@ func setup(_type_id: String, round_num: int, player_ref: Node3D) -> void:
 			anim_player.seek(randf_range(0.0, an.length * 0.7), true)
 
 	state = State.SPAWNING
+	reset_physics_interpolation()
 
 func set_window_entry(win: Dictionary, world_ref: Node) -> void:
 	_win_ref = win
@@ -256,6 +262,7 @@ func set_window_entry(win: Dictionary, world_ref: Node) -> void:
 	_vault_start = win.get("out_pos", global_position)
 	_vault_end = win.get("in_pos", global_position)
 	state = State.SPAWNING
+	reset_physics_interpolation()
 	_spawn_timer = 0.20
 	_win_state = "approaching"
 	_win_timer = 0.45
@@ -450,6 +457,9 @@ func _physics_process(delta: float) -> void:
 
 	if state == State.DEAD:
 		_death_timer -= dt
+		# Lie on the floor during death animation, then smoothly sink underground during final 0.9s before pooling
+		if _death_timer < 0.90:
+			global_position.y -= dt * 1.25
 		if _death_timer <= 0.0:
 			deactivate_to_pool()
 		return
@@ -543,14 +553,26 @@ func _physics_process(delta: float) -> void:
 				_win_timer = 0.0
 				_vault_start = global_position
 		State.VAULT_WINDOW:
-			_win_timer += dt / 0.58
+			_win_timer += dt / 1.05
 			var vt := clampf(_win_timer, 0.0, 1.0)
-			var p_lerp := _vault_start.lerp(_vault_end, vt)
-			p_lerp.y += sin(vt * PI) * 0.78
+			# Smooth 2-phase climb onto the 0.90m window sill and vault down into the room
+			var horiz_t := smoothstep(0.0, 1.0, vt)
+			var p_lerp := _vault_start.lerp(_vault_end, horiz_t)
+			var sill_h := 0.96
+			var lift := sin(vt * PI) * sill_h
+			p_lerp.y = lerpf(_vault_start.y, _vault_end.y, horiz_t) + lift
 			global_position = p_lerp
+			rotation.x = -sin(vt * PI) * 0.34
 			_face_direction(_vault_end - _vault_start, dt, 14.0)
+			if anim_player:
+				var vault_a := _run_anim if _run_anim != "" else _walk_anim
+				if vault_a != "" and (anim_player.current_animation != vault_a or not anim_player.is_playing()):
+					anim_player.active = true
+					anim_player.speed_scale = 1.35
+					anim_player.play(vault_a, 0.08)
 			if vt >= 1.0:
 				global_position = _vault_end
+				rotation.x = 0.0
 				_win_ref = {}
 				_win_state = ""
 				# Immediately restore full solid collision with World + Player + ZombieBody
@@ -775,7 +797,7 @@ func apply_damage(amount: float, is_headshot: bool, effect: String = "normal", a
 			anim_player.active = true
 			anim_player.speed_scale = 1.15
 			anim_player.play(_death_anim, 0.08)
-		_death_timer = 4.0
+		_death_timer = 3.2
 		return true
 	return false
 
