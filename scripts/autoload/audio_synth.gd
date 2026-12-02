@@ -58,7 +58,7 @@ func _ready() -> void:
 
 func _load_real_gun_sfx() -> void:
 	var gun_files := {
-		"shot_pistol": "res://assets/audio/guns/usp.ogg",
+		"shot_pistol": "res://assets/audio/guns/carbine.ogg",
 		"shot_deagle": "res://assets/audio/guns/carbine.ogg",
 		"shot_revolver": "res://assets/audio/guns/carbine.ogg",
 		"shot_smg": "res://assets/audio/guns/sub.ogg",
@@ -97,6 +97,11 @@ func set_master_volume(vol_0_to_1: float) -> void:
 		_reload_player.volume_db = db
 
 func _prebuild_sfx_cache() -> void:
+	_sfx_cache["shot_pistol_snap"] = _bake_layers([
+		{"freq": 155.0, "dur": 0.065, "wave": "sine", "gain": 0.48, "slide": 52.0},
+		{"freq": 1650.0, "dur": 0.022, "wave": "noise", "gain": 0.42, "slide": 420.0},
+		{"freq": 640.0, "dur": 0.045, "wave": "triangle", "gain": 0.24, "slide": 210.0},
+	])
 	_sfx_cache["shot_pistol"] = _bake_layers([
 		{"freq": 420.0, "dur": 0.055, "wave": "noise", "gain": 0.40, "slide": 120.0},
 		{"freq": 215.0, "dur": 0.075, "wave": "square", "gain": 0.24, "slide": 78.0},
@@ -362,7 +367,7 @@ func _bake_layers(layers: Array) -> AudioStreamWAV:
 			buf[i] += v * env
 	return _encode_pcm_wav(buf, total_samples, false)
 
-func _play_cached(key: String, min_interval_ms: int = 0, pitch_jitter: float = 0.0) -> void:
+func _play_cached(key: String, min_interval_ms: int = 0, pitch_jitter: float = 0.0, base_pitch: float = 1.0) -> void:
 	if _players.is_empty():
 		return
 	if min_interval_ms > 0:
@@ -385,7 +390,7 @@ func _play_cached(key: String, min_interval_ms: int = 0, pitch_jitter: float = 0
 		p = _players[_idx]
 		_idx = (_idx + 1) % POOL_SIZE
 	p.stream = wav
-	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	p.pitch_scale = base_pitch * (randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0)
 	p.play()
 
 func play_tone(freq: float, dur: float = 0.08, wave_type: String = "sine", gain: float = 0.28, slide_to: float = 0.0) -> void:
@@ -430,7 +435,8 @@ func play_gunshot(weapon_type: String, is_pap: bool = false, weapon_id: String =
 		"sniper":
 			_play_cached("shot_sniper", 45, 0.03)
 		"pistol":
-			_play_cached("shot_pistol", 30, 0.05)
+			_play_cached("shot_pistol", 30, 0.04, 1.24)
+			_play_cached("shot_pistol_snap", 30, 0.06, 1.0)
 		"smg":
 			_play_cached("shot_smg", 30, 0.05)
 		"energy":

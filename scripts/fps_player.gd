@@ -193,9 +193,6 @@ var _warmup_nodes: Array[MeshInstance3D] = []
 
 var _vfx_pool_root: Node3D = null
 var _decal_pool: Array[MeshInstance3D] = []
-var _pap_tracer_pool: Array[MeshInstance3D] = []
-var _pap_tracer_idx: int = 0
-var _pap_tracer_list: Array[Dictionary] = []
 var _pap_aura_node: Node3D = null
 var _decal_idx: int = 0
 var _decals: Array[Node3D] = []
@@ -271,8 +268,6 @@ static func clear_static_caches() -> void:
 
 func _exit_tree() -> void:
 	_decal_pool.clear()
-	_pap_tracer_pool.clear()
-	_pap_tracer_list.clear()
 	_debris_pool.clear()
 	_casing_pool.clear()
 	_dmg_num_pool.clear()
@@ -1011,8 +1006,6 @@ func try_shoot() -> void:
 		var splash_r := float(w.get("splash_radius", 0.0))
 		if splash_r > 0.1 and world_ref != null and world_ref.has_method("trigger_explosion") and final_end != ray_end:
 			world_ref.trigger_explosion(final_end, splash_r * (1.25 if is_pap else 1.0), float(st["damage"]) * 0.65, self)
-		if is_pap and i < 2:
-			_spawn_pap_tracer(muzzle_world, final_end)
 		if NetService.is_multiplayer_match() and i == 0:
 			var shot_col_hex := "#e879f9" if is_pap else str(skin.get("color", "#fb923c"))
 			NetService.send_ws({
@@ -2390,22 +2383,6 @@ func _init_vfx_pools() -> void:
 		_vfx_pool_root.add_child(mi)
 		_decal_pool.append(mi)
 
-	var pap_tr_mesh := BoxMesh.new()
-	pap_tr_mesh.size = Vector3(0.016, 0.016, 1.0)
-	var pap_tr_mat := StandardMaterial3D.new()
-	pap_tr_mat.albedo_color = Color(0.95, 0.32, 1.0, 0.92)
-	pap_tr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pap_tr_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pap_tr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for i in 4:
-		var tm := MeshInstance3D.new()
-		tm.mesh = pap_tr_mesh
-		tm.material_override = pap_tr_mat
-		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tm.visible = false
-		_vfx_pool_root.add_child(tm)
-		_pap_tracer_pool.append(tm)
-
 	for i in debris_cnt:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _shared_debris_mesh
@@ -2596,38 +2573,10 @@ func _attach_pap_aura(holder: Node3D, muzzle_z: float, rail_y: float) -> void:
 	holder.add_child(aura)
 	_pap_aura_node = aura
 
-func _spawn_pap_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
-	if _pap_tracer_pool.is_empty():
-		return
-	var diff := end_pos - start_pos
-	var dist := diff.length()
-	if dist < 0.25:
-		return
-	var tm := _pap_tracer_pool[_pap_tracer_idx % _pap_tracer_pool.size()]
-	_pap_tracer_idx += 1
-	if not is_instance_valid(tm):
-		return
-	var seg_len := minf(dist, 28.0)
-	var dir := diff / dist
-	var mid := start_pos + dir * (seg_len * 0.5)
-	tm.visible = true
-	tm.global_position = mid
-	tm.look_at(mid + dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT)
-	tm.scale = Vector3(1.0, 1.0, seg_len)
-	_pap_tracer_list.append({"node": tm, "life": 0.075})
-
 func _update_fx(dt: float) -> void:
 	if is_instance_valid(_pap_aura_node) and _s_pap_mat != null:
 		var pulse := 0.18 + 0.09 * sin(Time.get_ticks_msec() * 0.0055)
 		_s_pap_mat.albedo_color.a = pulse
-	for i in range(_pap_tracer_list.size() - 1, -1, -1):
-		var tr: Dictionary = _pap_tracer_list[i]
-		tr["life"] = float(tr["life"]) - dt
-		var tn: Node3D = tr["node"]
-		if float(tr["life"]) <= 0.0 or not is_instance_valid(tn):
-			if is_instance_valid(tn):
-				tn.visible = false
-			_pap_tracer_list.remove_at(i)
 	if _warmup_frames > 0:
 		_warmup_frames -= 1
 		if _warmup_frames == 0:
