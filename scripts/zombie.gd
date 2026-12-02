@@ -557,13 +557,18 @@ func _physics_process(delta: float) -> void:
 			_process_attack(dt)
 
 func _sync_move_anim(actual_speed: float) -> void:
-	if not anim_player or _active_move_anim == "":
+	if not anim_player:
 		return
 	anim_player.active = true
-	var ref_spd := 4.2 if _active_move_anim == _run_anim else 2.0
-	anim_player.speed_scale = clampf(actual_speed / ref_spd, 0.65, 1.65)
+	var desired := _run_anim if (actual_speed >= 2.45 and _run_anim != "") else (_walk_anim if _walk_anim != "" else _run_anim)
+	if desired == "":
+		return
+	_active_move_anim = desired
+	# Match animation stride rate directly to ground speed to prevent foot-sliding/dragging
+	var ref_spd := 3.15 if _active_move_anim == _run_anim else 1.15
+	anim_player.speed_scale = clampf(actual_speed / ref_spd, 0.75, 2.35)
 	if anim_player.current_animation != _active_move_anim or not anim_player.is_playing():
-		anim_player.play(_active_move_anim, 0.14)
+		anim_player.play(_active_move_anim, 0.18)
 
 func _process_chase(dt: float) -> void:
 	if not is_on_floor():

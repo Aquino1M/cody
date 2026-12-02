@@ -49,6 +49,32 @@ func _ready() -> void:
 	add_child(_ambient_player)
 	set_master_volume(float(GameData.save_data.get("master_volume", 0.85)))
 	_prebuild_sfx_cache()
+	_load_real_gun_sfx()
+
+func _load_real_gun_sfx() -> void:
+	var gun_files := {
+		"shot_pistol": "res://assets/audio/guns/usp.ogg",
+		"shot_deagle": "res://assets/audio/guns/carbine.ogg",
+		"shot_revolver": "res://assets/audio/guns/carbine.ogg",
+		"shot_smg": "res://assets/audio/guns/sub.ogg",
+		"shot_p90": "res://assets/audio/guns/sub.ogg",
+		"shot_rifle": "res://assets/audio/guns/auto.ogg",
+		"shot_ak47": "res://assets/audio/guns/auto.ogg",
+		"shot_shotgun": "res://assets/audio/guns/shotgun.ogg",
+		"shot_sniper": "res://assets/audio/guns/sniper.ogg",
+		"explosion": "res://assets/audio/guns/grenade_exp.ogg",
+		"empty": "res://assets/audio/guns/clip_empty.ogg",
+		"melee": "res://assets/audio/guns/knife.ogg",
+		"ricochet_metal": "res://assets/audio/guns/ric1.ogg",
+		"reload_1": "res://assets/audio/guns/pistol_reload.ogg",
+		"reload_2": "res://assets/audio/guns/auto_reload.ogg",
+	}
+	for k in gun_files.keys():
+		var p := str(gun_files[k])
+		if ResourceLoader.exists(p):
+			var st := ResourceLoader.load(p)
+			if st is AudioStream:
+				_sfx_cache[k] = st
 
 func set_master_volume(vol_0_to_1: float) -> void:
 	_master_vol = clampf(vol_0_to_1, 0.0, 1.0)
@@ -333,7 +359,7 @@ func _play_cached(key: String, min_interval_ms: int = 0, pitch_jitter: float = 0
 		if now - last < min_interval_ms:
 			return
 		_last_play_msec[key] = now
-	var wav: AudioStreamWAV = _sfx_cache.get(key, null)
+	var wav: AudioStream = _sfx_cache.get(key, null)
 	if wav == null:
 		return
 	var p: AudioStreamPlayer = null
@@ -524,7 +550,7 @@ func play_3d(key: String, world_pos: Vector3, max_dist: float = 28.0, pitch_jitt
 		if now - last < min_interval_ms:
 			return
 		_last_play_msec[ck] = now
-	var wav: AudioStreamWAV = _sfx_cache.get(key, null)
+	var wav: AudioStream = _sfx_cache.get(key, null)
 	if wav == null:
 		return
 	var p3: AudioStreamPlayer3D = _players_3d[_idx_3d]

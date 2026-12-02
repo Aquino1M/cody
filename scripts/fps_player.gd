@@ -159,6 +159,8 @@ enum MoveState { IDLE, WALK, SPRINT, CROUCH, SLIDE, AIR, DOWNED }
 var move_state: int = MoveState.IDLE
 var _crouch_blend: float = 0.0
 var _slide_timer: float = 0.0
+var _slide_cooldown: float = 0.0
+var _slide_blend: float = 0.0
 var _slide_dir: Vector3 = Vector3.ZERO
 var _melee_cooldown: float = 0.0
 var _heartbeat_timer: float = 0.0
@@ -576,14 +578,28 @@ func _physics_process(delta: float) -> void:
 		if _sprint_exhausted and stamina >= 18.0:
 			_sprint_exhausted = false
 
-	if (Input.is_action_just_pressed("crouch") or (Input.is_key_pressed(KEY_CTRL) and _slide_timer <= 0.0)) and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 5.8 and _slide_timer <= 0.0 and shift_held:
-		_slide_timer = 0.46
-		_slide_dir = wish_dir if wish_dir.length() > 0.1 else -basis.z
+	# AAA COD Black Ops Tactical Slide: Sprint + Crouch (C or Ctrl) launches low high-momentum slide
+	_slide_cooldown = maxf(0.0, _slide_cooldown - dt)
+	var crouch_just := Input.is_action_just_pressed("crouch") or (Input.is_key_pressed(KEY_CTRL) and not crouch_held)
+	var cur_hspd := Vector2(velocity.x, velocity.z).length()
+	if crouch_just and is_on_floor() and _slide_timer <= 0.0 and _slide_cooldown <= 0.0 and (shift_held or cur_hspd > 5.0) and cur_hspd > 4.0:
+		_slide_timer = 0.68
+		_slide_dir = wish_dir.normalized() if wish_dir.length() > 0.1 else Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
 		AudioSynth.play_slide()
 
 	var sliding := _slide_timer > 0.0
 	if sliding:
 		_slide_timer = maxf(0.0, _slide_timer - dt)
+		if _slide_timer <= 0.0:
+			_slide_cooldown = 0.35
+		# COD Slide-Cancel Jump
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			_slide_timer = 0.0
+			_slide_cooldown = 0.30
+			sliding = false
+			velocity.y = JUMP_SPEED * 1.05
+			AudioSynth.play_tone(145.0, 0.06, "sine", 0.18, 220.0)
+	if sliding:
 		move_state = MoveState.SLIDE
 	elif not is_on_floor():
 		move_state = MoveState.AIR
@@ -596,13 +612,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		move_state = MoveState.IDLE
 
-	_crouch_blend = lerpf(_crouch_blend, 1.0 if (crouch_held or sliding) else 0.0, clampf(dt * 12.0, 0.0, 1.0))
+	_slide_blend = lerpf(_slide_blend, 1.0 if sliding else 0.0, clampf(dt * 14.0, 0.0, 1.0))
+	_crouch_blend = lerpf(_crouch_blend, 1.0 if (crouch_held or sliding) else 0.0, clampf(dt * 13.0, 0.0, 1.0))
 	var stamin_mult := 1.25 if bool(active_perks.get("staminUp", false)) else 1.0
 	var skin_spd := 1.0 + float(GameData.get_weapon_skin(current_weapon).get("speed_bonus", 0.0))
 	var move_speed := (SPRINT_SPEED if sprinting else (WALK_SPEED * 0.58 if crouch_held else (WALK_SPEED * 0.72 if aiming else WALK_SPEED))) * stamin_mult * skin_spd
 
 	if sliding:
-		var sl_spd := lerpf(WALK_SPEED * 0.8, SPRINT_SPEED * 1.38, _slide_timer / 0.46) * stamin_mult
+		var sl_t := clampf(_slide_timer / 0.68, 0.0, 1.0)
+		var sl_spd := lerpf(WALK_SPEED * 0.62, SPRINT_SPEED * 1.52, pow(sl_t, 0.78)) * stamin_mult
 		velocity.x = _slide_dir.x * sl_spd
 		velocity.z = _slide_dir.z * sl_spd
 	else:
@@ -666,7 +684,7 @@ func _physics_process(delta: float) -> void:
 	var base_fov: float = float(GameData.save_data["fov"])
 	var w_data: Dictionary = GameData.WEAPONS[current_weapon]
 	var ads_fov := minf(float(w_data["ads_fov"]), base_fov * 0.80)
-	var target_fov := lerpf(base_fov * (1.11 if (sprinting or sliding) else 1.0), ads_fov, _ads_blend)
+	var target_fov := lerpf(base_fov * (1.13 if sliding else (1.09 if sprinting else 1.0)), ads_fov, _ads_blend)
 	var fov_spd := 14.0 if (str(w_data.get("type", "")) == "sniper" and aiming) else 11.0
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_spd, 0.0, 1.0))
 
@@ -676,17 +694,20 @@ func _physics_process(delta: float) -> void:
 	var n_z := _shake_noise.get_noise_2d(_noise_t * 22.0, _noise_t * 22.0) if _shake_noise else 0.0
 	var shake_p := n_x * tr_sq * 0.036
 	var shake_y := n_y * tr_sq * 0.036
-	var cam_roll := (-0.065 if sliding else strafe_tilt * 0.35) + n_z * tr_sq * 0.030
+	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) + n_z * tr_sq * 0.030
 	head.rotation = Vector3(clampf(pitch + recoil_current.x + shake_p, -1.45, 1.45), yaw + recoil_current.y + shake_y, cam_roll)
 	landing_spring = lerpf(landing_spring, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 	var head_bob_y := sin(bob_phase) * (0.045 if sprinting else 0.025) * _bob_weight
-	_head_y_cur = lerpf(1.66, 1.02, _crouch_blend)
+	var target_head_y := lerpf(1.66, 0.76 if sliding else 1.02, _crouch_blend)
+	_head_y_cur = lerpf(_head_y_cur, target_head_y, clampf(dt * 15.0, 0.0, 1.0))
 	head.position.y = _head_y_cur + head_bob_y + landing_spring
 
-	# 4-Stage Procedural Reload & Firing
+	# 4-Stage Procedural Reload & Realistic Trigger Firing (Semi-Auto vs Full-Auto)
 	_update_reload(dt)
 	fire_cooldown = maxf(0.0, fire_cooldown - dt)
-	if shoot_held and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	var is_semi_auto := (cur_w_type == "pistol" or cur_w_type == "sniper" or current_weapon == "shotgun" or current_weapon == "tacticalShotgun" or current_weapon == "spas12" or current_weapon == "ray_blaster")
+	var want_shoot := Input.is_action_just_pressed("shoot") if is_semi_auto else shoot_held
+	if want_shoot and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		try_shoot()
 
 	# First-Person Weapon Viewmodel Transform (Hip, ADS, Sprint Tilt, Reload, Sway, Recoil)
@@ -751,14 +772,14 @@ func _physics_process(delta: float) -> void:
 	var hip_v: Vector3 = spec["hip"]
 	var hip_rot_rad: Vector3 = spec["rot"] * (PI / 180.0)
 	var ads_v := Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
-	var hip_pose := Vector3(hip_v.x - 0.085 * sprint_blend + bob_x, hip_v.y - 0.036 * sprint_blend - bob_y + landing_spring * 0.4, hip_v.z + 0.050 * sprint_blend + _wall_pullback * 0.11)
+	var hip_pose := Vector3(hip_v.x - 0.085 * sprint_blend - 0.045 * _slide_blend + bob_x, hip_v.y - 0.036 * sprint_blend - 0.038 * _slide_blend - bob_y + landing_spring * 0.4, hip_v.z + 0.050 * sprint_blend + 0.030 * _slide_blend + _wall_pullback * 0.11)
 	var target_gun_pos := hip_pose.lerp(ads_v + Vector3(0.0, 0.0, _wall_pullback * 0.06), _ads_blend)
 	target_gun_pos += Vector3(sway_offset.x * (1.0 - _ads_blend * 0.65), sway_offset.y * (1.0 - _ads_blend * 0.65), 0.0) + recoil_pos + rel_pos + breath_v
 	var base_rot := hip_rot_rad.lerp(Vector3.ZERO, _ads_blend)
 	var target_gun_rot := Vector3(
-		base_rot.x + recoil_rot.x - 0.18 * sprint_blend + rel_rot.x + landing_spring * 0.7 + _wall_pullback * 0.16,
-		base_rot.y + 0.56 * sprint_blend + recoil_rot.y + rel_rot.y - sway_offset.x * 1.3 * (1.0 - _ads_blend * 0.65) + _wall_pullback * 0.14,
-		base_rot.z + strafe_tilt * (1.0 - _ads_blend * 0.75) + recoil_rot.z + rel_rot.z + 0.28 * sprint_blend
+		base_rot.x + recoil_rot.x - 0.18 * sprint_blend - 0.06 * _slide_blend + rel_rot.x + landing_spring * 0.7 + _wall_pullback * 0.16,
+		base_rot.y + 0.56 * sprint_blend + 0.18 * _slide_blend * (1.0 - _ads_blend) + recoil_rot.y + rel_rot.y - sway_offset.x * 1.3 * (1.0 - _ads_blend * 0.65) + _wall_pullback * 0.14,
+		base_rot.z + strafe_tilt * (1.0 - _ads_blend * 0.75) + recoil_rot.z + rel_rot.z + 0.28 * sprint_blend - 0.42 * _slide_blend * (1.0 - _ads_blend)
 	)
 
 	var piv_spd := 34.0 if _melee_anim_t > 0.0 else 22.0
@@ -1978,6 +1999,33 @@ func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail
 	var sroot := Node3D.new()
 	sroot.name = "TacticalSight3D"
 	weapon_holder.add_child(sroot)
+
+	# Realistic 3D Tactical Hardware Details (Picatinny Top Rail + Muzzle Brake + Side PEQ/Light)
+	var rail_len := clampf(absf(muzzle_z - sight_z) * 0.78, 0.08, 0.28)
+	var rail_bm := BoxMesh.new()
+	rail_bm.size = Vector3(0.015, 0.0055, rail_len)
+	_add_sight_part(sroot, rail_bm, _s_sight_frame_mat, Vector3(0.0, rail_y - 0.001, sight_z - rail_len * 0.35))
+	var muzzle_cm := CylinderMesh.new()
+	muzzle_cm.top_radius = 0.010 if wtype == "pistol" else 0.013
+	muzzle_cm.bottom_radius = 0.009 if wtype == "pistol" else 0.012
+	muzzle_cm.height = 0.032 if wtype == "pistol" else 0.048
+	muzzle_cm.radial_segments = 10
+	_add_sight_part(sroot, muzzle_cm, _s_sight_frame_mat, Vector3(0.0, maxf(0.02, rail_y - 0.017), muzzle_z - 0.012), Vector3(90.0, 0.0, 0.0))
+	if wtype != "pistol":
+		var peq_bm := BoxMesh.new()
+		peq_bm.size = Vector3(0.016, 0.014, 0.056)
+		var peq_z := clampf(muzzle_z + 0.11, -0.46, -0.14)
+		_add_sight_part(sroot, peq_bm, _s_sight_frame_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z))
+		var diode_sm := SphereMesh.new()
+		diode_sm.radius = 0.0024
+		diode_sm.height = 0.0048
+		diode_sm.radial_segments = 6
+		diode_sm.rings = 3
+		_add_sight_part(sroot, diode_sm, _s_sight_tritium_g_mat if not is_pap else _s_sight_pap_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z - 0.029))
+	else:
+		var tac_l := BoxMesh.new()
+		tac_l.size = Vector3(0.014, 0.012, 0.042)
+		_add_sight_part(sroot, tac_l, _s_sight_frame_mat, Vector3(0.0, maxf(0.004, rail_y - 0.036), muzzle_z + 0.038))
 
 	if wtype == "pistol" or wtype == "shotgun":
 		# 3D Tritium Iron Sights (2 glowing green rear notch dots + 1 glowing orange front post dot)
