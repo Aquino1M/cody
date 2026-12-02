@@ -472,8 +472,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact"):
 		if world_ref and world_ref.has_method("try_interact"):
 			world_ref.try_interact(self)
-	elif event.is_action_pressed("shop_toggle"):
-		emit_signal("open_armory_requested")
 
 func _physics_process(delta: float) -> void:
 	if get_tree().paused:

@@ -2858,18 +2858,37 @@ func _sync_multiplayer(dt: float) -> void:
 			n.rotation.y = lerp_angle(n.rotation.y, float(rp.get("target_yaw", 0.0)), clampf(dt * 12.0, 0.0, 1.0))
 			var anim: AnimationPlayer = rp.get("anim")
 			var lbl: Label3D = rp.get("label")
+			var hp_lbl: Label3D = rp.get("hp_label")
+			var rev_lbl: Label3D = rp.get("rev_label")
 			var is_d := bool(rp.get("downed", false))
 			var spd := float(rp.get("spd", 0.0))
 			var on_flr := bool(rp.get("on_floor", true))
+			var rp_hp := int(rp.get("hp", 100))
+			var rp_mhp := maxi(1, int(rp.get("max_hp", 100)))
+			var pulse_on := int(Time.get_ticks_msec() / 250) % 2 == 0
 			if is_instance_valid(lbl):
 				var rp_lvl := int(rp.get("lvl", 1))
 				var rp_disp := str(rp.get("display_name", "@" + str(uname)))
 				if is_d:
-					lbl.text = "AJUDE [NV %d] %s! [SEGURE E 5s]" % [rp_lvl, rp_disp]
-					lbl.modulate = Color("#ef4444") if int(Time.get_ticks_msec() / 250) % 2 == 0 else Color("#facc15")
+					lbl.text = "REVIVER %s [SEGURE E]" % rp_disp
+					lbl.modulate = Color("#ef4444") if pulse_on else Color("#facc15")
 				else:
 					lbl.text = "[NV %d] %s" % [rp_lvl, rp_disp]
 					lbl.modulate = Color("#4ade80")
+			if is_instance_valid(hp_lbl):
+				if is_d:
+					hp_lbl.visible = false
+				else:
+					hp_lbl.visible = true
+					var frac := clampf(float(rp_hp) / float(rp_mhp), 0.0, 1.0)
+					var filled := clampi(int(round(frac * 10.0)), 0, 10)
+					var bar_s := "█".repeat(filled) + "░".repeat(10 - filled)
+					hp_lbl.text = "%s %d" % [bar_s, rp_hp]
+					hp_lbl.modulate = Color("#22c55e") if frac > 0.6 else (Color("#facc15") if frac > 0.3 else Color("#ef4444"))
+			if is_instance_valid(rev_lbl):
+				rev_lbl.visible = is_d
+				if is_d:
+					rev_lbl.modulate = Color("#ef4444") if pulse_on else Color("#ffffff")
 			if is_instance_valid(anim):
 				var want_anim := "Idle"
 				if is_d and anim.has_animation("Death01"):
@@ -2941,6 +2960,7 @@ func _sync_multiplayer(dt: float) -> void:
 			"skin": GameData.get_weapon_skin_id(str(player.current_weapon)),
 			"downed": bool(player.downed),
 			"hp": int(round(player.hp)),
+			"max_hp": int(round(player.max_hp)),
 			"pts": GameData.match_points,
 			"kills": GameData.match_kills,
 			"downs": int(player.match_downs) if "match_downs" in player else 0,
@@ -3015,14 +3035,24 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 			rp_node.add_child(body)
 		var init_lvl := int(st.get("lvl", 1))
 		var init_name := str(st.get("display_name", "@" + uname))
-		var lbl := _make_world_label("[NV %d] %s" % [init_lvl, init_name], Vector3(0.0, 2.08, 0.0), Color("#4ade80"))
+		var lbl := _make_world_label("[NV %d] %s" % [init_lvl, init_name], Vector3(0.0, 2.12, 0.0), Color("#4ade80"))
 		rp_node.add_child(lbl)
+		var hp_lbl := _make_world_label("██████████ 100", Vector3(0.0, 1.94, 0.0), Color("#22c55e"))
+		hp_lbl.font_size = 22
+		hp_lbl.outline_size = 6
+		rp_node.add_child(hp_lbl)
+		var rev_lbl := _make_world_label("+", Vector3(0.0, 2.52, 0.0), Color("#ef4444"))
+		rev_lbl.font_size = 86
+		rev_lbl.outline_size = 14
+		rev_lbl.no_depth_test = true
+		rev_lbl.visible = false
+		rp_node.add_child(rev_lbl)
 		add_child(rp_node)
 		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
-			"node": rp_node, "anim": anim_p, "label": lbl, "wep_mount": wep_mount, "wep_sig": "",
+			"node": rp_node, "anim": anim_p, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
 			"target_pos": pos, "target_yaw": yaw,
-			"spd": 0.0, "on_floor": true, "downed": false, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
+			"spd": 0.0, "on_floor": true, "downed": false, "hp": 100, "max_hp": 100, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
 		}
 	var rp: Dictionary = _remote_players[uname]
 	rp["target_pos"] = pos
@@ -3030,6 +3060,8 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	rp["spd"] = float(st.get("spd", 0.0))
 	rp["on_floor"] = bool(st.get("on_floor", true))
 	rp["downed"] = bool(st.get("downed", false))
+	rp["hp"] = int(st.get("hp", rp.get("hp", 100)))
+	rp["max_hp"] = maxi(1, int(st.get("max_hp", rp.get("max_hp", 100))))
 	var new_wep := str(st.get("wep", "pistol"))
 	var new_skin := str(st.get("skin", "standard"))
 	rp["wep"] = new_wep
