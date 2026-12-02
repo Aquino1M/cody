@@ -147,7 +147,8 @@ func _process_queue() -> void:
 		var job: Dictionary = _queue.pop_front()
 		var key := str(job["key"])
 		for c in _holder_pivot.get_children():
-			_holder_pivot.remove_child(c)
+			if c is Node3D:
+				(c as Node3D).visible = false
 			c.queue_free()
 
 		var model := Node3D.new()

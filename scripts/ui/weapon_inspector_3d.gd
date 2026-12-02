@@ -489,10 +489,12 @@ func _rebuild_stage_models() -> void:
 	_cam.current = true
 
 	for c in _weapon_pivot.get_children():
-		_weapon_pivot.remove_child(c)
+		if c is Node3D:
+			(c as Node3D).visible = false
 		c.queue_free()
 	for c in _vm_pivot.get_children():
-		_vm_pivot.remove_child(c)
+		if c is Node3D:
+			(c as Node3D).visible = false
 		c.queue_free()
 	var holder := Node3D.new()
 	Preview3DService.populate_weapon_node(holder, weapon_id, skin_id, 1.15)

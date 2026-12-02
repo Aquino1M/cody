@@ -198,6 +198,13 @@ var _map_select_silent: bool = true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	print("[CODY_ZOMBIES_BOOT] platform=%s renderer=%s quality=%d scale=%.2f log=%s" % [
+		OS.get_name(),
+		RenderingServer.get_current_rendering_method(),
+		int(GameData.save_data.get("graphics_quality", 0)),
+		float(GameData.save_data.get("render_scale", 0.60)),
+		ProjectSettings.globalize_path("user://logs/cody_zombies.log")
+	])
 	if quality_option.item_count == 0:
 		quality_option.add_item("Baixo (Máximo FPS)", 0)
 		quality_option.add_item("Médio (Equilibrado)", 1)

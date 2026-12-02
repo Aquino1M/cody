@@ -1703,7 +1703,9 @@ func _find_anim_player(n: Node) -> AnimationPlayer:
 func _rebuild_weapon_model() -> void:
 	weapon_holder.visible = false
 	for c in weapon_holder.get_children():
-		weapon_holder.remove_child(c)
+		if c is Node3D:
+			(c as Node3D).visible = false
+		c.name = "_old_wep_" + str(c.get_instance_id())
 		c.queue_free()
 	var w: Dictionary = GameData.WEAPONS[current_weapon]
 	var skin := GameData.get_weapon_skin(current_weapon)
@@ -2557,14 +2559,14 @@ func _build_third_person_body() -> void:
 		_tp_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
 		_tp_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		att.add_child(_tp_weapon_mount)
-		_rebuild_tp_weapon()
 	add_child(_tp_body)
 
 func _rebuild_tp_weapon() -> void:
 	if not is_instance_valid(_tp_weapon_mount):
 		return
 	for c in _tp_weapon_mount.get_children():
-		_tp_weapon_mount.remove_child(c)
+		if c is Node3D:
+			(c as Node3D).visible = false
 		c.queue_free()
 	var len_m := float(GameData.WEAPONS.get(current_weapon, {}).get("length", 0.72))
 	var holder := Node3D.new()

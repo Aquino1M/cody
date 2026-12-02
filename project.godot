@@ -150,6 +150,12 @@ pause={
 
 general/default_playback_type.web=1
 
+[debug]
+
+file_logging/enable_file_logging=true
+file_logging/log_path="user://logs/cody_zombies.log"
+file_logging/max_log_files=5
+
 [rendering]
 
 occlusion_culling/use_occlusion_culling=true

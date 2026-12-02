@@ -279,7 +279,8 @@ func set_coin_vault(amount: int, flash: bool = false) -> void:
 		if is_instance_valid(_weapon_pivot):
 			_weapon_pivot.visible = true
 			for c in _weapon_pivot.get_children():
-				_weapon_pivot.remove_child(c)
+				if c is Node3D:
+					(c as Node3D).visible = false
 				c.queue_free()
 			var holder := Node3D.new()
 			_weapon_pivot.add_child(holder)
@@ -442,7 +443,8 @@ func _rebuild_models() -> void:
 	if is_instance_valid(_cam):
 		_cam.current = true
 	for c in _weapon_pivot.get_children():
-		_weapon_pivot.remove_child(c)
+		if c is Node3D:
+			(c as Node3D).visible = false
 		c.queue_free()
 	var w_holder := Node3D.new()
 	_weapon_pivot.add_child(w_holder)
