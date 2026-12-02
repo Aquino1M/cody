@@ -2756,6 +2756,8 @@ func get_alive_teammate_node() -> Node3D:
 	return null
 
 func get_effective_ping_ms() -> int:
+	if NetService.p2p_active and NetService.p2p_ping_ms > 0:
+		return NetService.p2p_ping_ms
 	if NetService.ws_ping_ms > 0:
 		return NetService.ws_ping_ms
 	if net_ping_ms > 0:

@@ -16,11 +16,17 @@ var current_room: Dictionary = {}
 var ws_port: int = 8061
 var lobby_ping_ms: int = 0
 var ws_ping_ms: int = 0
+var p2p_ping_ms: int = 0
+var p2p_active: bool = false
 var _ping_busy: bool = false
 var _hb_sent_ms: int = 0
 var _hb_pending_ref: String = ""
 var _ws_reconnect_timer: float = 0.0
 var _ws_joined: bool = false
+var _ws_joined_room_id: String = ""
+var _rtc_bootstrapped: bool = false
+var _rtc_hello_timer: float = 0.0
+var _rtc_ping_timer: float = 0.0
 
 func measure_ping() -> void:
 	if _ping_busy or DisplayServer.get_name() == "headless":
@@ -36,12 +42,12 @@ func measure_ping() -> void:
 	if err == OK:
 		var res: Array = await req.request_completed
 		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
-			if ws_ping_ms <= 0:
+			if ws_ping_ms <= 0 and p2p_ping_ms <= 0:
 				lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
 			var parsed = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
 			if typeof(parsed) == TYPE_DICTIONARY and str(parsed.get("supabase_anon_key", "")) != "":
 				MarketService.supabase_anon_key = str(parsed["supabase_anon_key"])
-				if is_in_room() and _ws == null:
+				if _ws == null:
 					connect_ws()
 	req.queue_free()
 	_ping_busy = false
@@ -91,34 +97,153 @@ func _ws_url() -> String:
 	return "%s://%s:%d" % [scheme, host, ws_port]
 
 func connect_ws() -> void:
-	if (OS.has_feature("headless") and not allow_headless_ws) or not is_in_room():
+	if OS.has_feature("headless") and not allow_headless_ws:
 		return
 	if MarketService.server_mode == "local_node":
 		return
 	if MarketService.is_supabase_backend() and MarketService.supabase_anon_key == "":
 		return
 	if _ws != null and (_ws.get_ready_state() == WebSocketPeer.STATE_OPEN or _ws.get_ready_state() == WebSocketPeer.STATE_CONNECTING):
+		# If standby WS is already open and we just entered a room, join the room topic immediately
+		if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _ws_is_supabase and is_in_room() and _ws_joined_room_id != get_room_id():
+			_join_current_room_topic()
 		return
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = 262144
 	_ws.outbound_buffer_size = 262144
 	_ws_hello_sent = false
 	_ws_joined = false
+	_ws_joined_room_id = ""
 	_ws_is_supabase = MarketService.is_supabase_backend()
 	_phx_ref = 1
 	_phx_hb_timer = 0.0
 	_hb_pending_ref = ""
 	_ws.connect_to_url(_ws_url())
 
+func _join_current_room_topic() -> void:
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or not _ws_is_supabase or not is_in_room():
+		return
+	var rid := get_room_id()
+	if rid == "" or _ws_joined_room_id == rid:
+		return
+	_ws_joined_room_id = rid
+	_ws_joined = false
+	var join_pkt := {
+		"topic": "realtime:room:" + rid,
+		"event": "phx_join",
+		"payload": {"config": {"broadcast": {"self": false}}},
+		"ref": _next_phx_ref(),
+	}
+	_ws.send_text(JSON.stringify(join_pkt))
+	_ensure_web_rtc_bridge()
+
 func disconnect_ws() -> void:
+	_close_web_rtc()
 	if _ws != null:
 		_ws.close()
 	_ws = null
 	_ws_hello_sent = false
 	_ws_joined = false
+	_ws_joined_room_id = ""
 	_ws_is_supabase = false
 	ws_ping_ms = 0
+	p2p_ping_ms = 0
+	p2p_active = false
 	_hb_pending_ref = ""
+
+func _ensure_web_rtc_bridge() -> void:
+	if not OS.has_feature("web") or _rtc_bootstrapped:
+		return
+	_rtc_bootstrapped = true
+	var js := """
+	(function(){
+	  if (window.__codyRTC) return;
+	  const cfg = {iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]};
+	  const peers = {};
+	  const sigQ = [];
+	  const msgQ = [];
+	  let p2pPing = 0;
+	  function setupDC(pid, dc){
+	    peers[pid].dc = dc;
+	    dc.onopen = () => { peers[pid].open = true; };
+	    dc.onclose = () => { if(peers[pid]) peers[pid].open = false; };
+	    dc.onerror = () => { if(peers[pid]) peers[pid].open = false; };
+	    dc.onmessage = (ev) => {
+	      try {
+	        const m = JSON.parse(ev.data);
+	        if (m && m.op === 'rtc_ping') {
+	          if (dc.readyState === 'open') dc.send(JSON.stringify({op:'rtc_pong', t:m.t}));
+	          return;
+	        }
+	        if (m && m.op === 'rtc_pong') {
+	          p2pPing = Math.max(1, Math.min(999, Math.round(performance.now() - m.t)));
+	          return;
+	        }
+	        if (msgQ.length < 240) msgQ.push(ev.data);
+	      } catch(e){}
+	    };
+	  }
+	  function getOrCreate(pid, me){
+	    if (peers[pid] && peers[pid].pc && peers[pid].pc.connectionState !== 'failed' && peers[pid].pc.connectionState !== 'closed') return peers[pid];
+	    const pc = new RTCPeerConnection(cfg);
+	    peers[pid] = {pc, dc:null, open:false};
+	    pc.onicecandidate = (e) => { if (e.candidate) sigQ.push(JSON.stringify({op:'rtc_ice', user:me, to:pid, cand:e.candidate})); };
+	    pc.ondatachannel = (e) => setupDC(pid, e.channel);
+	    return peers[pid];
+	  }
+	  window.__codyRTC = {
+	    makeOffer: async function(pid, me){
+	      const p = getOrCreate(pid, me);
+	      if (!p.dc) setupDC(pid, p.pc.createDataChannel('fast', {ordered:false, maxRetransmits:0}));
+	      const off = await p.pc.createOffer();
+	      await p.pc.setLocalDescription(off);
+	      sigQ.push(JSON.stringify({op:'rtc_offer', user:me, to:pid, sdp:off}));
+	    },
+	    onOffer: async function(pid, me, sdp){
+	      const p = getOrCreate(pid, me);
+	      await p.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+	      const ans = await p.pc.createAnswer();
+	      await p.pc.setLocalDescription(ans);
+	      sigQ.push(JSON.stringify({op:'rtc_answer', user:me, to:pid, sdp:ans}));
+	    },
+	    onAnswer: async function(pid, sdp){
+	      const p = peers[pid];
+	      if (p && p.pc) await p.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+	    },
+	    onIce: async function(pid, cand){
+	      const p = peers[pid];
+	      if (p && p.pc) { try { await p.pc.addIceCandidate(new RTCIceCandidate(cand)); } catch(e){} }
+	    },
+	    sendFast: function(txt){
+	      let sent = 0;
+	      for (const k in peers) {
+	        const p = peers[k];
+	        if (p && p.dc && p.dc.readyState === 'open') { try { p.dc.send(txt); sent++; } catch(e){} }
+	      }
+	      return sent;
+	    },
+	    pingPeers: function(){
+	      const pkt = JSON.stringify({op:'rtc_ping', t:performance.now()});
+	      for (const k in peers) {
+	        const p = peers[k];
+	        if (p && p.dc && p.dc.readyState === 'open') { try { p.dc.send(pkt); } catch(e){} }
+	      }
+	    },
+	    getPing: function(){ return p2pPing; },
+	    openCount: function(){ let c=0; for(const k in peers){ if(peers[k] && peers[k].open) c++; } return c; },
+	    drainSignals: function(){ if(!sigQ.length) return ''; const out = JSON.stringify(sigQ); sigQ.length = 0; return out; },
+	    drainMsgs: function(){ if(!msgQ.length) return ''; const out = JSON.stringify(msgQ); msgQ.length = 0; return out; },
+	    closeAll: function(){ for(const k in peers){ try{peers[k].pc.close();}catch(e){} delete peers[k]; } sigQ.length=0; msgQ.length=0; p2pPing=0; }
+	  };
+	})();
+	"""
+	JavaScriptBridge.eval(js, true)
+
+func _close_web_rtc() -> void:
+	if OS.has_feature("web") and _rtc_bootstrapped:
+		JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.closeAll();", true)
+	p2p_active = false
+	p2p_ping_ms = 0
 
 func _next_phx_ref() -> String:
 	_phx_ref += 1
@@ -147,18 +272,15 @@ func _process(delta: float) -> void:
 		if not _ws_hello_sent:
 			_ws_hello_sent = true
 			if _ws_is_supabase:
-				var join_pkt := {
-					"topic": "realtime:room:" + get_room_id(),
-					"event": "phx_join",
-					"payload": {"config": {"broadcast": {"self": false}}},
-					"ref": _next_phx_ref(),
-				}
-				_ws.send_text(JSON.stringify(join_pkt))
 				_send_ws_heartbeat()
+				if is_in_room():
+					_join_current_room_topic()
 			else:
 				_ws_joined = true
 				send_ws({"op": "hello", "room_id": get_room_id(), "user": MarketService.get_username(), "token": MarketService.auth_token})
 		if _ws_is_supabase:
+			if is_in_room() and _ws_joined_room_id != get_room_id():
+				_join_current_room_topic()
 			_phx_hb_timer += delta
 			if _phx_hb_timer >= 5.0:
 				_phx_hb_timer = 0.0
@@ -172,9 +294,12 @@ func _process(delta: float) -> void:
 					if ev == "phx_reply":
 						if str(parsed.get("topic", "")).begins_with("realtime:room:"):
 							_ws_joined = true
+							if OS.has_feature("web") and not is_host():
+								_send_ws_relay({"op": "rtc_hello", "user": MarketService.get_username()})
 						if _hb_pending_ref != "" and str(parsed.get("ref", "")) == _hb_pending_ref:
 							ws_ping_ms = clampi(Time.get_ticks_msec() - _hb_sent_ms, 1, 999)
-							lobby_ping_ms = ws_ping_ms
+							if not p2p_active or p2p_ping_ms <= 0:
+								lobby_ping_ms = ws_ping_ms
 							_hb_pending_ref = ""
 					elif ev == "broadcast":
 						var p1 = parsed.get("payload", {})
@@ -182,15 +307,52 @@ func _process(delta: float) -> void:
 							_handle_ws_msg(p1["payload"] as Dictionary)
 				else:
 					_handle_ws_msg(parsed)
+		# Pump WebRTC P2P UDP direct bridge on Web
+		if OS.has_feature("web") and _rtc_bootstrapped and is_in_room():
+			var sig_raw = JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.drainSignals() : ''", true)
+			if typeof(sig_raw) == TYPE_STRING and sig_raw != "":
+				var sigs = JSON.parse_string(sig_raw)
+				if typeof(sigs) == TYPE_ARRAY:
+					for s_str in sigs:
+						var s_obj = JSON.parse_string(str(s_str))
+						if typeof(s_obj) == TYPE_DICTIONARY:
+							_send_ws_relay(s_obj)
+			var msg_raw = JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.drainMsgs() : ''", true)
+			if typeof(msg_raw) == TYPE_STRING and msg_raw != "":
+				var msgs = JSON.parse_string(msg_raw)
+				if typeof(msgs) == TYPE_ARRAY:
+					for m_str in msgs:
+						var m_obj = JSON.parse_string(str(m_str))
+						if typeof(m_obj) == TYPE_DICTIONARY:
+							_handle_ws_msg(m_obj)
+			var open_n := int(JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.openCount() : 0", true))
+			p2p_active = open_n > 0
+			if p2p_active:
+				_rtc_ping_timer += delta
+				if _rtc_ping_timer >= 2.0:
+					_rtc_ping_timer = 0.0
+					JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.pingPeers();", true)
+				var pp := int(JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.getPing() : 0", true))
+				if pp > 0:
+					p2p_ping_ms = pp
+					lobby_ping_ms = pp
+			elif not is_host() and _ws_joined:
+				_rtc_hello_timer += delta
+				if _rtc_hello_timer >= 3.0:
+					_rtc_hello_timer = 0.0
+					_send_ws_relay({"op": "rtc_hello", "user": MarketService.get_username()})
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_ws = null
 		_ws_hello_sent = false
 		_ws_joined = false
+		_ws_joined_room_id = ""
 
-func send_ws(msg: Dictionary) -> void:
+func _send_ws_relay(msg: Dictionary) -> void:
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	if _ws_is_supabase:
+		if not is_in_room():
+			return
 		var env := {
 			"topic": "realtime:room:" + get_room_id(),
 			"event": "broadcast",
@@ -201,12 +363,36 @@ func send_ws(msg: Dictionary) -> void:
 	else:
 		_ws.send_text(JSON.stringify(msg))
 
+func send_ws(msg: Dictionary) -> void:
+	var op := str(msg.get("op", ""))
+	# High-frequency realtime packets fly directly over WebRTC P2P UDP (1-20ms) when connected!
+	if p2p_active and OS.has_feature("web") and op in ["player_state", "world_state", "shoot"]:
+		var sent := int(JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.sendFast(%s) : 0" % JSON.stringify(JSON.stringify(msg)), true))
+		var expected := maxi(1, current_room.get("players", []).size() - 1)
+		if sent >= expected:
+			return
+	_send_ws_relay(msg)
+
 func _handle_ws_msg(msg: Dictionary) -> void:
 	var op := str(msg.get("op", ""))
 	var sender := str(msg.get("user", ""))
 	if sender == MarketService.get_username() and op != "world_state":
 		return
 	match op:
+		"rtc_hello":
+			if OS.has_feature("web") and is_host() and sender != "":
+				_ensure_web_rtc_bridge()
+				JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.makeOffer(%s, %s);" % [JSON.stringify(sender), JSON.stringify(MarketService.get_username())], true)
+		"rtc_offer":
+			if OS.has_feature("web") and str(msg.get("to", "")) == MarketService.get_username() and sender != "":
+				_ensure_web_rtc_bridge()
+				JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.onOffer(%s, %s, %s);" % [JSON.stringify(sender), JSON.stringify(MarketService.get_username()), JSON.stringify(msg.get("sdp", {}))], true)
+		"rtc_answer":
+			if OS.has_feature("web") and str(msg.get("to", "")) == MarketService.get_username() and sender != "":
+				JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.onAnswer(%s, %s);" % [JSON.stringify(sender), JSON.stringify(msg.get("sdp", {}))], true)
+		"rtc_ice":
+			if OS.has_feature("web") and str(msg.get("to", "")) == MarketService.get_username() and sender != "":
+				JavaScriptBridge.eval("window.__codyRTC && window.__codyRTC.onIce(%s, %s);" % [JSON.stringify(sender), JSON.stringify(msg.get("cand", {}))], true)
 		"player_state":
 			emit_signal("peer_state_received", sender, msg)
 		"shoot":

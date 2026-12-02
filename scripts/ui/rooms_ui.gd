@@ -155,8 +155,9 @@ static func build_rooms_view(
 
 	var sub_t := Label.new()
 	var ping_ms := int(NetService.lobby_ping_ms)
+	var route_tag := "P2P DIRETO" if NetService.p2p_active else "LOBBY 01 SERVIDOR SP"
 	var ping_tag := (" • PING %d ms" % ping_ms) if ping_ms > 0 else " • PING -- ms"
-	sub_t.text = "REDE TÁTICA DO ESQUADRÃO • GRUPO 935 • LOBBY 01 SERVIDOR%s" % ping_tag
+	sub_t.text = "REDE TÁTICA DO ESQUADRÃO • GRUPO 935 • %s%s" % [route_tag, ping_tag]
 	sub_t.add_theme_font_size_override("font_size", 11)
 	sub_t.add_theme_color_override("font_color", Color("#FF6A00"))
 	title_vb.add_child(sub_t)
