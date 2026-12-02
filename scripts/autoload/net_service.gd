@@ -15,7 +15,12 @@ var cached_rooms: Array[Dictionary] = []
 var current_room: Dictionary = {}
 var ws_port: int = 8061
 var lobby_ping_ms: int = 0
+var ws_ping_ms: int = 0
 var _ping_busy: bool = false
+var _hb_sent_ms: int = 0
+var _hb_pending_ref: String = ""
+var _ws_reconnect_timer: float = 0.0
+var _ws_joined: bool = false
 
 func measure_ping() -> void:
 	if _ping_busy or DisplayServer.get_name() == "headless":
@@ -31,10 +36,13 @@ func measure_ping() -> void:
 	if err == OK:
 		var res: Array = await req.request_completed
 		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
-			lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+			if ws_ping_ms <= 0:
+				lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
 			var parsed = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
 			if typeof(parsed) == TYPE_DICTIONARY and str(parsed.get("supabase_anon_key", "")) != "":
 				MarketService.supabase_anon_key = str(parsed["supabase_anon_key"])
+				if is_in_room() and _ws == null:
+					connect_ws()
 	req.queue_free()
 	_ping_busy = false
 var _ws: WebSocketPeer = null
@@ -92,10 +100,14 @@ func connect_ws() -> void:
 	if _ws != null and (_ws.get_ready_state() == WebSocketPeer.STATE_OPEN or _ws.get_ready_state() == WebSocketPeer.STATE_CONNECTING):
 		return
 	_ws = WebSocketPeer.new()
+	_ws.inbound_buffer_size = 262144
+	_ws.outbound_buffer_size = 262144
 	_ws_hello_sent = false
+	_ws_joined = false
 	_ws_is_supabase = MarketService.is_supabase_backend()
 	_phx_ref = 1
 	_phx_hb_timer = 0.0
+	_hb_pending_ref = ""
 	_ws.connect_to_url(_ws_url())
 
 func disconnect_ws() -> void:
@@ -103,15 +115,32 @@ func disconnect_ws() -> void:
 		_ws.close()
 	_ws = null
 	_ws_hello_sent = false
+	_ws_joined = false
 	_ws_is_supabase = false
+	ws_ping_ms = 0
+	_hb_pending_ref = ""
 
 func _next_phx_ref() -> String:
 	_phx_ref += 1
 	return str(_phx_ref)
 
+func _send_ws_heartbeat() -> void:
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or not _ws_is_supabase:
+		return
+	var r := _next_phx_ref()
+	_hb_pending_ref = r
+	_hb_sent_ms = Time.get_ticks_msec()
+	_ws.send_text(JSON.stringify({"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": r}))
+
 func _process(delta: float) -> void:
 	if _ws == null:
+		if is_in_room() and MarketService.server_mode != "local_node" and MarketService.supabase_anon_key != "":
+			_ws_reconnect_timer += delta
+			if _ws_reconnect_timer >= 1.2:
+				_ws_reconnect_timer = 0.0
+				connect_ws()
 		return
+	_ws_reconnect_timer = 0.0
 	_ws.poll()
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
@@ -125,19 +154,29 @@ func _process(delta: float) -> void:
 					"ref": _next_phx_ref(),
 				}
 				_ws.send_text(JSON.stringify(join_pkt))
+				_send_ws_heartbeat()
 			else:
+				_ws_joined = true
 				send_ws({"op": "hello", "room_id": get_room_id(), "user": MarketService.get_username(), "token": MarketService.auth_token})
 		if _ws_is_supabase:
 			_phx_hb_timer += delta
-			if _phx_hb_timer >= 25.0:
+			if _phx_hb_timer >= 5.0:
 				_phx_hb_timer = 0.0
-				_ws.send_text(JSON.stringify({"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": _next_phx_ref()}))
+				_send_ws_heartbeat()
 		while _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(pkt)
 			if typeof(parsed) == TYPE_DICTIONARY:
 				if _ws_is_supabase:
-					if str(parsed.get("event", "")) == "broadcast":
+					var ev := str(parsed.get("event", ""))
+					if ev == "phx_reply":
+						if str(parsed.get("topic", "")).begins_with("realtime:room:"):
+							_ws_joined = true
+						if _hb_pending_ref != "" and str(parsed.get("ref", "")) == _hb_pending_ref:
+							ws_ping_ms = clampi(Time.get_ticks_msec() - _hb_sent_ms, 1, 999)
+							lobby_ping_ms = ws_ping_ms
+							_hb_pending_ref = ""
+					elif ev == "broadcast":
 						var p1 = parsed.get("payload", {})
 						if typeof(p1) == TYPE_DICTIONARY and typeof(p1.get("payload", null)) == TYPE_DICTIONARY:
 							_handle_ws_msg(p1["payload"] as Dictionary)
@@ -146,6 +185,7 @@ func _process(delta: float) -> void:
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_ws = null
 		_ws_hello_sent = false
+		_ws_joined = false
 
 func send_ws(msg: Dictionary) -> void:
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
@@ -257,7 +297,8 @@ func fetch_rooms() -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/list", {}, _can_probe_http())
 	if not bool(resp.get("_offline", false)):
-		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if ws_ping_ms <= 0:
+			lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
 		if bool(resp.get("ok", false)):
 			ws_port = int(resp.get("ws_port", 8061))
 			cached_rooms.clear()
@@ -284,7 +325,8 @@ func create_room(room_name: String, map_id: String, is_private: bool = false, ma
 	var t0 := Time.get_ticks_msec()
 	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/create", payload, _can_probe_http())
 	if not bool(resp.get("_offline", false)):
-		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if ws_ping_ms <= 0:
+			lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
 		if bool(resp.get("ok", false)):
 			ws_port = int(resp.get("ws_port", 8061))
 			current_room = resp.get("room", {})
@@ -324,7 +366,8 @@ func join_room(room_id: String = "", code: String = "") -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/join", payload, _can_probe_http())
 	if not bool(resp.get("_offline", false)):
-		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if ws_ping_ms <= 0:
+			lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
 		if bool(resp.get("ok", false)):
 			ws_port = int(resp.get("ws_port", 8061))
 			current_room = resp.get("room", {})
@@ -411,7 +454,8 @@ func poll_current_room() -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/current?room_id=" + get_room_id().uri_encode(), {}, _can_probe_http())
 	if not bool(resp.get("_offline", false)):
-		lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
+		if ws_ping_ms <= 0:
+			lobby_ping_ms = maxi(1, Time.get_ticks_msec() - t0)
 		if bool(resp.get("ok", false)):
 			var prev := current_room.duplicate(true)
 			current_room = resp.get("room", {})

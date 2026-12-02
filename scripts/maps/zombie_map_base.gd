@@ -124,7 +124,19 @@ func _ready() -> void:
 	_setup_zombies_systems(map_id)
 	player.world_ref = self
 	if map_cfg.has("spawn_pos"):
-		player.global_position = map_cfg["spawn_pos"]
+		var sp_pos: Vector3 = map_cfg["spawn_pos"]
+		if NetService.is_multiplayer_match():
+			var my_slot := 0
+			var me_u := MarketService.get_username()
+			var plist: Array = NetService.current_room.get("players", [])
+			for idx in plist.size():
+				if str(plist[idx].get("username", "")) == me_u:
+					my_slot = idx
+					break
+			var slot_offsets := [Vector3(-1.4, 0.0, 0.0), Vector3(1.4, 0.0, 0.0), Vector3(-1.4, 0.0, 1.4), Vector3(1.4, 0.0, 1.4)]
+			sp_pos += slot_offsets[my_slot % slot_offsets.size()]
+		player.global_position = sp_pos
+		player.reset_physics_interpolation()
 	if map_cfg.has("spawn_yaw"):
 		player.yaw = float(map_cfg["spawn_yaw"])
 	player.player_died.connect(_on_player_died)
@@ -2744,6 +2756,8 @@ func get_alive_teammate_node() -> Node3D:
 	return null
 
 func get_effective_ping_ms() -> int:
+	if NetService.ws_ping_ms > 0:
+		return NetService.ws_ping_ms
 	if net_ping_ms > 0:
 		return net_ping_ms
 	return int(NetService.lobby_ping_ms)
@@ -2922,6 +2936,7 @@ func _sync_multiplayer(dt: float) -> void:
 			"spd": snappedf(Vector2(player.velocity.x, player.velocity.z).length(), 0.1),
 			"on_floor": player.is_on_floor(),
 			"wep": str(player.current_weapon),
+			"skin": GameData.get_weapon_skin_id(str(player.current_weapon)),
 			"downed": bool(player.downed),
 			"hp": int(round(player.hp)),
 			"pts": GameData.match_points,
@@ -2971,12 +2986,23 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		rp_node.position = pos
 		var body_inst: Node3D = null
 		var anim_p: AnimationPlayer = null
+		var wep_mount: Node3D = null
 		if UAL1_AVATAR_SCENE != null:
 			body_inst = UAL1_AVATAR_SCENE.instantiate()
 			body_inst.rotation.y = PI
-			_disable_node_shadows(body_inst)
+			_style_remote_avatar(body_inst)
 			rp_node.add_child(body_inst)
 			anim_p = body_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			var sk := _find_skeleton_recursive(body_inst)
+			if sk and sk.find_bone("hand_r") >= 0:
+				var att := BoneAttachment3D.new()
+				att.name = "RemoteRightHand"
+				att.bone_name = "hand_r"
+				sk.add_child(att)
+				wep_mount = Node3D.new()
+				wep_mount.position = Vector3(0.0, 0.06, 0.02)
+				wep_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				att.add_child(wep_mount)
 		if body_inst == null:
 			var body := MeshInstance3D.new()
 			var cap := CapsuleMesh.new()
@@ -2992,9 +3018,9 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		add_child(rp_node)
 		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
-			"node": rp_node, "anim": anim_p, "label": lbl,
+			"node": rp_node, "anim": anim_p, "label": lbl, "wep_mount": wep_mount, "wep_sig": "",
 			"target_pos": pos, "target_yaw": yaw,
-			"spd": 0.0, "on_floor": true, "downed": false, "wep": "pistol", "lvl": init_lvl, "display_name": init_name,
+			"spd": 0.0, "on_floor": true, "downed": false, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
 		}
 	var rp: Dictionary = _remote_players[uname]
 	rp["target_pos"] = pos
@@ -3002,7 +3028,14 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	rp["spd"] = float(st.get("spd", 0.0))
 	rp["on_floor"] = bool(st.get("on_floor", true))
 	rp["downed"] = bool(st.get("downed", false))
-	rp["wep"] = str(st.get("wep", "pistol"))
+	var new_wep := str(st.get("wep", "pistol"))
+	var new_skin := str(st.get("skin", "standard"))
+	rp["wep"] = new_wep
+	rp["skin"] = new_skin
+	var wsig := "%s|%s" % [new_wep, new_skin]
+	if str(rp.get("wep_sig", "")) != wsig:
+		rp["wep_sig"] = wsig
+		_rebuild_remote_weapon(rp, new_wep, new_skin)
 	rp["pts"] = int(st.get("pts", rp.get("pts", 0)))
 	rp["kills"] = int(st.get("kills", rp.get("kills", 0)))
 	rp["downs"] = int(st.get("downs", rp.get("downs", 0)))
@@ -3012,6 +3045,50 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	rp["lvl"] = int(st.get("lvl", rp.get("lvl", 1)))
 	if str(st.get("display_name", "")) != "":
 		rp["display_name"] = str(st.get("display_name"))
+
+func _style_remote_avatar(root: Node) -> void:
+	var suit_mat := StandardMaterial3D.new()
+	suit_mat.albedo_color = Color("#344038")
+	suit_mat.roughness = 0.72
+	suit_mat.metallic = 0.12
+	var gear_mat := StandardMaterial3D.new()
+	gear_mat.albedo_color = Color("#1b222c")
+	gear_mat.roughness = 0.45
+	gear_mat.metallic = 0.35
+	_apply_remote_suit_recursive(root, suit_mat, gear_mat)
+
+func _apply_remote_suit_recursive(n: Node, suit_mat: StandardMaterial3D, gear_mat: StandardMaterial3D) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, gear_mat if s > 0 else suit_mat)
+	for c in n.get_children():
+		_apply_remote_suit_recursive(c, suit_mat, gear_mat)
+
+func _find_skeleton_recursive(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n as Skeleton3D
+	for c in n.get_children():
+		var sk := _find_skeleton_recursive(c)
+		if sk != null:
+			return sk
+	return null
+
+func _rebuild_remote_weapon(rp: Dictionary, wep_id: String, skin_id: String) -> void:
+	var mount: Node3D = rp.get("wep_mount", null)
+	if not is_instance_valid(mount):
+		return
+	for c in mount.get_children():
+		if c is Node3D:
+			(c as Node3D).visible = false
+		c.queue_free()
+	var len_m := float(GameData.WEAPONS.get(wep_id, {}).get("length", 0.72))
+	var holder := Node3D.new()
+	Preview3DService.populate_weapon_node(holder, wep_id, skin_id, len_m)
+	holder.position = Vector3(0.0, -0.02, -len_m * 0.24)
+	mount.add_child(holder)
 
 func _disable_node_shadows(n: Node) -> void:
 	if n is MeshInstance3D:

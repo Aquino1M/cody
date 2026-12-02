@@ -257,7 +257,7 @@ func _ready() -> void:
 			ProgressionUI.tick_live_labels(_prog_live_refs)
 		if rooms_overlay.visible and not _room_poll_busy:
 			_room_poll_tick += 1
-			if NetService.is_in_room() and _room_poll_tick >= 2:
+			if NetService.is_in_room() and _room_poll_tick >= 1:
 				_room_poll_tick = 0
 				_room_poll_busy = true
 				await NetService.poll_current_room()
@@ -1831,6 +1831,10 @@ func _on_rooms_start() -> void:
 		return
 	var mid := str(NetService.current_room.get("map_id", GameData.selected_map_id))
 	_select_map(mid)
+	# Brief sync beat so Guest receives WebSocket start_match and both enter at the exact same time
+	if NetService.current_room.get("players", []).size() > 1:
+		await get_tree().create_timer(0.45).timeout
+		NetService.send_ws({"op": "start_match", "user": MarketService.get_username(), "map_id": mid})
 	rooms_overlay.visible = false
 	_on_play_pressed()
 
