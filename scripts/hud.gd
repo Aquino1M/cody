@@ -88,6 +88,9 @@ var _compass_ctrl: Control = null
 var _fps_lbl: Label = null
 var _ping_lbl: Label = null
 var _ping_probe_timer: float = 0.2
+var _hud_aux_timer: float = 0.0
+var _web_low_fps_streak: int = 0
+var _web_high_fps_streak: int = 0
 var _fps_timer: float = 0.0
 
 var _op_backdrop: Control = null
@@ -1428,9 +1431,33 @@ func _update_telemetry(dt: float) -> void:
 	_fps_timer -= dt
 	if _fps_timer <= 0.0:
 		_fps_timer = 0.30
+		var cur_fps := Engine.get_frames_per_second()
+		if OS.has_feature("web") and not get_tree().paused:
+			var vp_w := get_viewport()
+			if vp_w:
+				var cur_sc := float(GameData.save_data.get("render_scale", 0.58))
+				if cur_fps > 0 and cur_fps < 53:
+					_web_low_fps_streak += 1
+					_web_high_fps_streak = 0
+					if _web_low_fps_streak >= 4 and cur_sc > 0.48:
+						cur_sc = maxf(0.48, snappedf(cur_sc - 0.04, 0.01))
+						GameData.save_data["render_scale"] = cur_sc
+						vp_w.scaling_3d_scale = cur_sc
+						_web_low_fps_streak = 0
+				elif cur_fps >= 59:
+					_web_high_fps_streak += 1
+					_web_low_fps_streak = 0
+					if _web_high_fps_streak >= 10 and cur_sc < 0.62:
+						cur_sc = minf(0.62, snappedf(cur_sc + 0.02, 0.01))
+						GameData.save_data["render_scale"] = cur_sc
+						vp_w.scaling_3d_scale = cur_sc
+						_web_high_fps_streak = 0
+				else:
+					_web_low_fps_streak = 0
+					_web_high_fps_streak = 0
 		var rpct := int(round(float(GameData.save_data.get("render_scale", 0.75)) * 100.0))
 		if show_fps:
-			_fps_lbl.text = "%d FPS  |  ESCALA %d%%" % [Engine.get_frames_per_second(), rpct]
+			_fps_lbl.text = "%d FPS  |  ESCALA %d%%" % [cur_fps, rpct]
 		if is_instance_valid(_ping_lbl) and is_online:
 			var pms := 0
 			if is_instance_valid(_world_ref) and _world_ref.has_method("get_effective_ping_ms"):
@@ -1640,8 +1667,15 @@ func _update_player_realtime(dt: float) -> void:
 			_spectate_lbl.visible = spec != "" and not paused
 			if _spectate_lbl.visible:
 				_spectate_lbl.text = "ESPECTADOR: @%s  |  REVIVE NO PRÓXIMO ROUND" % spec
-		_refresh_compass()
-		_refresh_radar_and_allies(dt, paused, is_dead)
+		if OS.has_feature("web"):
+			_hud_aux_timer -= dt
+			if _hud_aux_timer <= 0.0:
+				_hud_aux_timer = 0.066
+				_refresh_compass()
+				_refresh_radar_and_allies(0.066, paused, is_dead)
+		else:
+			_refresh_compass()
+			_refresh_radar_and_allies(dt, paused, is_dead)
 		if is_instance_valid(_scoreboard_panel):
 			var show_sb := not paused and (force_scoreboard or Input.is_action_pressed("scoreboard") or Input.is_key_pressed(KEY_TAB))
 			_scoreboard_panel.visible = show_sb

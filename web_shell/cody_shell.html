@@ -116,6 +116,24 @@
 		<div id="status-notice"></div>
 	</div>
 
+	<script>
+		// Request high-performance GPU with low-overhead WebGL2 context (no MSAA, desynchronized) for stable 60 FPS
+		(function () {
+			const origGetContext = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+				if (type === 'webgl2' || type === 'webgl') {
+					const opts = Object.assign({}, attrs || {}, {
+						powerPreference: 'high-performance',
+						antialias: false,
+						desynchronized: true,
+						preserveDrawingBuffer: false,
+					});
+					return origGetContext.call(this, type, opts);
+				}
+				return origGetContext.call(this, type, attrs);
+			};
+		}());
+	</script>
 	<script src="$GODOT_URL"></script>
 	<script>
 		const GODOT_CONFIG = $GODOT_CONFIG;

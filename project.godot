@@ -39,6 +39,7 @@ window/vsync/vsync_mode=1
 [physics]
 
 common/max_physics_steps_per_frame=4
+common/max_physics_steps_per_frame.web=2
 
 [input]
 

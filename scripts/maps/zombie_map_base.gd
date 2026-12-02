@@ -2530,6 +2530,13 @@ func _setup_aaa_horror_details() -> void:
 		_dust_mm.queue_free()
 		_dust_mm = null
 	# Pick up to 2 indoor OmniLights for subtle horror fluorescent flicker + volumetric beam cone
+	if OS.has_feature("web"):
+		# WebGL2 60 FPS optimization: disable specular/shadows on map point lights and skip decorative cones/blood/dust
+		for child in map_geometry.get_children():
+			if child is Light3D:
+				(child as Light3D).shadow_enabled = false
+				(child as Light3D).light_specular = 0.0
+		return
 	var cone_mat := StandardMaterial3D.new()
 	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -2624,7 +2631,7 @@ func _setup_aaa_horror_details() -> void:
 		})
 
 func _update_aaa_horror_details(dt: float) -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
 		return
 	_atmo_time += dt
 	for fl in _flicker_lights:

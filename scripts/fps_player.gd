@@ -841,28 +841,29 @@ func try_shoot() -> void:
 	var is_pap := bool(pack_a_punched.get(current_weapon, false))
 	var aiming := Input.is_action_pressed("ads")
 	var is_auto := (wtype == "rifle" or wtype == "smg" or wtype == "lmg" or wtype == "energy")
-	var ads_rec_mult := (0.45 if aiming else 0.72) if is_auto else (0.50 if aiming else 0.85)
+	var is_pistol := (wtype == "pistol")
+	var ads_rec_mult := (0.58 if aiming else 0.92) if is_auto else ((0.68 if aiming else 1.15) if is_pistol else (0.52 if aiming else 0.88))
 	var rec_base := float(st["recoil"])
-	var h_scale := 0.22 if (wtype == "smg" or wtype == "lmg") else (0.18 if wtype == "rifle" else 0.16)
+	var h_scale := 0.24 if (wtype == "smg" or wtype == "lmg") else (0.20 if wtype == "rifle" else 0.17)
 	var v_kick := rec_base * ads_rec_mult
 	var h_kick := rec_base * h_scale * ads_rec_mult
-	var z_kick := (0.044 if wtype == "sniper" else (0.036 if wtype == "shotgun" else (0.018 if is_auto else 0.016))) * (0.58 if aiming else 1.0)
-	_spray_heat = minf(1.0, _spray_heat + (0.028 if aiming else 0.065))
-	var shot_trauma := 0.08 if (wtype == "shotgun" or wtype == "sniper") else 0.016
-	_trauma = minf(1.0, _trauma + shot_trauma * (0.28 if aiming else 0.68))
+	var z_kick := (0.044 if wtype == "sniper" else (0.036 if wtype == "shotgun" else (0.026 if is_auto else 0.025))) * (0.62 if aiming else 1.0)
+	_spray_heat = minf(1.0, _spray_heat + (0.032 if aiming else 0.072))
+	var shot_trauma := 0.08 if (wtype == "shotgun" or wtype == "sniper") else (0.024 if is_pistol else 0.020)
+	_trauma = minf(1.0, _trauma + shot_trauma * (0.34 if aiming else 0.78))
 
-	# Light, crisp tactile recoil (palpable shoulder kick + subtle muzzle rise, zero jumping)
-	var max_cam_pitch := 0.070 if is_auto else 0.110
-	recoil_target.x = clampf(recoil_target.x + v_kick * (0.62 if is_auto else 0.75), 0.0, max_cam_pitch)
-	recoil_target.y = clampf(recoil_target.y + randf_range(-h_kick, h_kick), -0.022, 0.022)
-	var max_z := 0.026 if aiming else (0.042 if is_auto else 0.050)
-	var max_rx := 0.042 if aiming else (0.075 if is_auto else 0.105)
+	# Crisp punchy tactile recoil (noticeable kick on pistols & automatics, still smooth & controllable)
+	var max_cam_pitch := 0.105 if is_auto else (0.145 if is_pistol else 0.120)
+	recoil_target.x = clampf(recoil_target.x + v_kick * (0.88 if is_auto else (1.05 if is_pistol else 0.78)), 0.0, max_cam_pitch)
+	recoil_target.y = clampf(recoil_target.y + randf_range(-h_kick, h_kick), -0.030, 0.030)
+	var max_z := 0.036 if aiming else (0.058 if is_auto else 0.068)
+	var max_rx := 0.062 if aiming else (0.110 if is_auto else 0.145)
 	recoil_pos.z = minf(recoil_pos.z + z_kick, max_z)
-	recoil_pos.y = minf(recoil_pos.y + v_kick * 0.06, 0.008 if aiming else 0.013)
-	recoil_rot.x = minf(recoil_rot.x + v_kick * (0.52 if aiming else 0.78), max_rx)
-	var vel_m := (0.50 if aiming else 0.72) if is_auto else (0.58 if aiming else 0.85)
-	recoil_pos_vel += Vector3(0.0, 0.022 + v_kick * 0.9, 0.24 + z_kick * 7.0) * vel_m
-	recoil_rot_vel += Vector3(0.22 + v_kick * 4.8, randf_range(-0.06, 0.06) * (0.14 + v_kick * 2.5), randf_range(-0.09, 0.09) * (0.15 + v_kick * 2.5)) * vel_m
+	recoil_pos.y = minf(recoil_pos.y + v_kick * 0.085, 0.011 if aiming else 0.018)
+	recoil_rot.x = minf(recoil_rot.x + v_kick * (0.72 if aiming else 1.05), max_rx)
+	var vel_m := (0.68 if aiming else 0.98) if is_auto else (0.76 if aiming else 1.15)
+	recoil_pos_vel += Vector3(0.0, 0.028 + v_kick * 1.15, 0.30 + z_kick * 8.2) * vel_m
+	recoil_rot_vel += Vector3(0.30 + v_kick * 6.0, randf_range(-0.08, 0.08) * (0.16 + v_kick * 3.0), randf_range(-0.11, 0.11) * (0.18 + v_kick * 3.0)) * vel_m
 
 	var skin := GameData.get_weapon_skin(current_weapon)
 	var effect := str(skin["effect"])
@@ -881,7 +882,7 @@ func try_shoot() -> void:
 	# Do NOT play fps_arms "Fire" animation: it violently snaps DEF-hand.R up/down on every full-auto bullet;
 	# smooth recoil is driven cleanly by the critically-damped recoil_pos/recoil_rot spring on weapon_pivot.
 	AudioSynth.play_gunshot(wtype, is_pap, current_weapon)
-	if wtype != "energy" and current_weapon != "revolver":
+	if wtype != "energy" and current_weapon != "revolver" and not OS.has_feature("web"):
 		_spawn_shell_casing(wtype)
 
 	var pellets: int = int(st["pellets"])
@@ -2233,7 +2234,15 @@ func _init_vfx_pools() -> void:
 	_mat_casing_brass.metallic = 0.85
 	_mat_casing_brass.roughness = 0.28
 
-	for i in DECAL_POOL_SIZE:
+	var is_web_pool := OS.has_feature("web")
+	var decal_cnt := 10 if is_web_pool else DECAL_POOL_SIZE
+	var debris_cnt := 10 if is_web_pool else DEBRIS_POOL_SIZE
+	var casing_cnt := 4 if is_web_pool else CASING_POOL_SIZE
+	var dmg_cnt := 6 if is_web_pool else DMG_NUM_POOL_SIZE
+	if is_web_pool and is_instance_valid(camera):
+		camera.far = 78.0
+
+	for i in decal_cnt:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _shared_decal_mesh
 		mi.material_override = _mat_decal_stone
@@ -2242,7 +2251,7 @@ func _init_vfx_pools() -> void:
 		_vfx_pool_root.add_child(mi)
 		_decal_pool.append(mi)
 
-	for i in DEBRIS_POOL_SIZE:
+	for i in debris_cnt:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _shared_debris_mesh
 		mi.material_override = _mat_debris_stone
@@ -2251,7 +2260,7 @@ func _init_vfx_pools() -> void:
 		_vfx_pool_root.add_child(mi)
 		_debris_pool.append(mi)
 
-	for i in CASING_POOL_SIZE:
+	for i in casing_cnt:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _shared_casing_mesh
 		mi.material_override = _mat_casing_brass
@@ -2260,7 +2269,7 @@ func _init_vfx_pools() -> void:
 		_vfx_pool_root.add_child(mi)
 		_casing_pool.append(mi)
 
-	for i in DMG_NUM_POOL_SIZE:
+	for i in dmg_cnt:
 		var dl := Label3D.new()
 		dl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		dl.no_depth_test = true
@@ -2322,8 +2331,8 @@ func _build_bullet_hole_texture() -> void:
 func _spawn_bullet_decal(pos: Vector3, normal: Vector3, is_metal: bool) -> void:
 	if _decal_pool.is_empty():
 		return
-	var d: MeshInstance3D = _decal_pool[_decal_idx]
-	_decal_idx = (_decal_idx + 1) % DECAL_POOL_SIZE
+	var d: MeshInstance3D = _decal_pool[_decal_idx % _decal_pool.size()]
+	_decal_idx = (_decal_idx + 1) % _decal_pool.size()
 	d.material_override = _mat_decal_metal if is_metal else _mat_decal_stone
 	d.global_position = pos + normal * 0.018
 	var n_norm := normal.normalized()
@@ -2342,8 +2351,8 @@ func _spawn_wall_debris(pos: Vector3, normal: Vector3, in_dir: Vector3, is_metal
 	var refl := in_dir.bounce(normal).normalized()
 	var spawn_n := mini(count, 4)
 	for i in spawn_n:
-		var mi: MeshInstance3D = _debris_pool[_debris_idx]
-		_debris_idx = (_debris_idx + 1) % DEBRIS_POOL_SIZE
+		var mi: MeshInstance3D = _debris_pool[_debris_idx % _debris_pool.size()]
+		_debris_idx = (_debris_idx + 1) % _debris_pool.size()
 		mi.material_override = _mat_debris_spark if is_metal else _mat_debris_stone
 		mi.global_position = pos + normal * 0.04
 		mi.scale = Vector3.ONE * randf_range(0.75, 1.35)
@@ -2355,8 +2364,8 @@ func _spawn_blood_fx(pos: Vector3, in_dir: Vector3, count: int = 2) -> void:
 	if _debris_pool.is_empty():
 		return
 	for i in mini(count, 3):
-		var mi: MeshInstance3D = _debris_pool[_debris_idx]
-		_debris_idx = (_debris_idx + 1) % DEBRIS_POOL_SIZE
+		var mi: MeshInstance3D = _debris_pool[_debris_idx % _debris_pool.size()]
+		_debris_idx = (_debris_idx + 1) % _debris_pool.size()
 		mi.material_override = _mat_blood
 		mi.global_position = pos
 		mi.scale = Vector3.ONE * randf_range(0.9, 1.5)
@@ -2367,8 +2376,8 @@ func _spawn_blood_fx(pos: Vector3, in_dir: Vector3, count: int = 2) -> void:
 func _spawn_shell_casing(wtype: String = "rifle") -> void:
 	if _casing_pool.is_empty():
 		return
-	var mi: MeshInstance3D = _casing_pool[_casing_idx]
-	_casing_idx = (_casing_idx + 1) % CASING_POOL_SIZE
+	var mi: MeshInstance3D = _casing_pool[_casing_idx % _casing_pool.size()]
+	_casing_idx = (_casing_idx + 1) % _casing_pool.size()
 	mi.scale = Vector3(1.35, 1.35, 1.35) if (wtype == "shotgun" or wtype == "sniper") else Vector3.ONE
 	var cam_b := camera.global_transform.basis
 	mi.global_position = camera.global_position - cam_b.z * 0.42 + cam_b.x * 0.14 - cam_b.y * 0.08
@@ -2379,8 +2388,8 @@ func _spawn_shell_casing(wtype: String = "rifle") -> void:
 func _spawn_damage_number(world_pos: Vector3, dmg: int, is_head: bool, killed: bool, is_pap: bool) -> void:
 	if _dmg_num_pool.is_empty():
 		return
-	var dl: Label3D = _dmg_num_pool[_dmg_num_idx]
-	_dmg_num_idx = (_dmg_num_idx + 1) % DMG_NUM_POOL_SIZE
+	var dl: Label3D = _dmg_num_pool[_dmg_num_idx % _dmg_num_pool.size()]
+	_dmg_num_idx = (_dmg_num_idx + 1) % _dmg_num_pool.size()
 	dl.text = "%d%s" % [dmg, "!" if is_head else ""]
 	var col := Color("#ef4444") if killed else (Color("#facc15") if is_head else (Color("#e879f9") if is_pap else Color("#f8fafc")))
 	dl.modulate = col

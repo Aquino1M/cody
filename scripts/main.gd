@@ -927,6 +927,8 @@ func _on_play_pressed() -> void:
 	await get_tree().process_frame
 
 	var scene_path := str(MAP_SCENE_PATHS.get(GameData.selected_map_id, map_cfg.get("scene", "res://scenes/world_hospital.tscn")))
+	if OS.has_feature("web") and _map_scene_cache.size() > 0 and not _map_scene_cache.has(GameData.selected_map_id):
+		_map_scene_cache.clear()
 	var map_scene: PackedScene = _map_scene_cache.get(GameData.selected_map_id, null)
 	if map_scene == null:
 		if OS.has_feature("web") or DisplayServer.get_name() == "headless":
