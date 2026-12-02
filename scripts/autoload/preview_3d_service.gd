@@ -119,6 +119,15 @@ func bind_weapon_3d(tr: TextureRect, weapon_id: String, skin_id: String) -> void
 	if _cache.has(key):
 		tr.texture = _cache[key]
 		return
+	if OS.has_feature("web"):
+		# On WebGL2, avoid synchronous SubViewport glReadPixels stalls when opening Market / Battle Pass
+		var icon_p := str(GameData.WEAPONS.get(wid, {}).get("icon", ""))
+		if icon_p != "" and ResourceLoader.exists(icon_p):
+			var tex := ResourceLoader.load(icon_p) as Texture2D
+			if tex != null:
+				_cache[key] = tex
+				tr.texture = tex
+				return
 	_enqueue({"key": key, "kind": "weapon", "weapon_id": wid, "skin_id": sid}, tr)
 
 func bind_crate_3d(tr: TextureRect, crate_cfg: Dictionary) -> void:

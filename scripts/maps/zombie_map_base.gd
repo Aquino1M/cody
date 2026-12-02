@@ -159,36 +159,43 @@ func _init_materials() -> void:
 func _make_procedural_cobble_mat() -> StandardMaterial3D:
 	if _shared_cobble_mat != null:
 		return _shared_cobble_mat
+	var is_web := OS.has_feature("web")
+	var dim := 64 if is_web else 128
+	var cell := 8 if is_web else 16
+	var half_c := 4 if is_web else 8
 	var n := FastNoiseLite.new()
 	n.seed = 9351
 	n.frequency = 0.08
-	var n_img := n.get_seamless_image(128, 128)
-	var alb := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bump := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	for y in 128:
-		var row := int(y / 16)
-		var ly := y % 16
-		var x_off := (row % 2) * 8
-		for x in 128:
-			var lx := (x + x_off) % 16
+	var n_img := n.get_seamless_image(dim, dim)
+	var alb := Image.create(dim, dim, false, Image.FORMAT_RGBA8)
+	var bump: Image = null if is_web else Image.create(dim, dim, false, Image.FORMAT_RGBA8)
+	for y in dim:
+		var row := int(y / cell)
+		var ly := y % cell
+		var x_off := (row % 2) * half_c
+		for x in dim:
+			var lx := (x + x_off) % cell
 			var g := n_img.get_pixel(x, y).r
 			var seam := (ly < 1) or (lx < 1)
 			if seam:
 				var sc := 0.14 + g * 0.05
 				alb.set_pixel(x, y, Color(sc, sc * 0.98, sc * 0.94, 1.0))
-				bump.set_pixel(x, y, Color(0.16, 0.16, 0.16, 1.0))
+				if bump:
+					bump.set_pixel(x, y, Color(0.16, 0.16, 0.16, 1.0))
 			else:
-				var sid := hash(Vector2i(int((x + x_off) / 16), row)) % 4
+				var sid := hash(Vector2i(int((x + x_off) / cell), row)) % 4
 				var shade := 0.28 + float(sid) * 0.028 + (g - 0.5) * 0.11
 				alb.set_pixel(x, y, Color(shade * 1.02, shade * 0.99, shade * 0.94, 1.0))
-				var bh := clampf(0.56 + g * 0.36, 0.35, 1.0)
-				bump.set_pixel(x, y, Color(bh, bh, bh, 1.0))
-	bump.bump_map_to_normal_map(4.5)
+				if bump:
+					var bh := clampf(0.56 + g * 0.36, 0.35, 1.0)
+					bump.set_pixel(x, y, Color(bh, bh, bh, 1.0))
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(alb)
-	m.normal_enabled = true
-	m.normal_texture = ImageTexture.create_from_image(bump)
-	m.normal_scale = 0.90
+	if bump:
+		bump.bump_map_to_normal_map(4.5)
+		m.normal_enabled = true
+		m.normal_texture = ImageTexture.create_from_image(bump)
+		m.normal_scale = 0.90
 	m.roughness = 0.86
 	m.metallic = 0.04
 	m.uv1_triplanar = true
@@ -220,36 +227,43 @@ func _make_hazard_mat() -> StandardMaterial3D:
 func _make_procedural_brick_mat() -> StandardMaterial3D:
 	if _shared_brick_mat != null:
 		return _shared_brick_mat
+	var is_web := OS.has_feature("web")
+	var dim := 64 if is_web else 128
+	var rh := 8 if is_web else 16
+	var bw := 16 if is_web else 32
 	var n := FastNoiseLite.new()
 	n.seed = 4209
 	n.frequency = 0.09
-	var n_img := n.get_seamless_image(128, 128)
-	var alb := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bump := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	for y in 128:
-		var row := int(y / 16)
-		var ly := y % 16
-		var x_off := (row % 2) * 16
-		for x in 128:
-			var lx := (x + x_off) % 32
-			var is_mortar := (ly < 2) or (lx < 2)
+	var n_img := n.get_seamless_image(dim, dim)
+	var alb := Image.create(dim, dim, false, Image.FORMAT_RGBA8)
+	var bump: Image = null if is_web else Image.create(dim, dim, false, Image.FORMAT_RGBA8)
+	for y in dim:
+		var row := int(y / rh)
+		var ly := y % rh
+		var x_off := (row % 2) * rh
+		for x in dim:
+			var lx := (x + x_off) % bw
+			var is_mortar := (ly < (1 if is_web else 2)) or (lx < (1 if is_web else 2))
 			var g := n_img.get_pixel(x, y).r
 			if is_mortar:
 				var mc := 0.24 + g * 0.08
 				alb.set_pixel(x, y, Color(mc, mc * 0.96, mc * 0.90, 1.0))
-				bump.set_pixel(x, y, Color(0.18, 0.18, 0.18, 1.0))
+				if bump:
+					bump.set_pixel(x, y, Color(0.18, 0.18, 0.18, 1.0))
 			else:
-				var bid := hash(Vector2i(int((x + x_off) / 32), row)) % 5
+				var bid := hash(Vector2i(int((x + x_off) / bw), row)) % 5
 				var tone := 0.85 + float(bid) * 0.04 + (g - 0.5) * 0.18
 				alb.set_pixel(x, y, Color(0.38 * tone, 0.20 * tone, 0.14 * tone, 1.0))
-				var bh := clampf(0.62 + g * 0.35, 0.4, 1.0)
-				bump.set_pixel(x, y, Color(bh, bh, bh, 1.0))
-	bump.bump_map_to_normal_map(5.0)
+				if bump:
+					var bh := clampf(0.62 + g * 0.35, 0.4, 1.0)
+					bump.set_pixel(x, y, Color(bh, bh, bh, 1.0))
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(alb)
-	m.normal_enabled = true
-	m.normal_texture = ImageTexture.create_from_image(bump)
-	m.normal_scale = 1.05
+	if bump:
+		bump.bump_map_to_normal_map(5.0)
+		m.normal_enabled = true
+		m.normal_texture = ImageTexture.create_from_image(bump)
+		m.normal_scale = 1.05
 	m.roughness = 0.88
 	m.metallic = 0.03
 	m.uv1_triplanar = true

@@ -930,6 +930,10 @@ func _on_play_pressed() -> void:
 	if OS.has_feature("web") and _map_scene_cache.size() > 0 and not _map_scene_cache.has(GameData.selected_map_id):
 		_map_scene_cache.clear()
 	var map_scene: PackedScene = _map_scene_cache.get(GameData.selected_map_id, null)
+	if map_scene == null and OS.has_feature("web") and ResourceLoader.load_threaded_get_status(scene_path) == ResourceLoader.THREAD_LOAD_LOADED:
+		map_scene = ResourceLoader.load_threaded_get(scene_path) as PackedScene
+		if map_scene != null:
+			_map_scene_cache[GameData.selected_map_id] = map_scene
 	if map_scene == null:
 		if OS.has_feature("web") or DisplayServer.get_name() == "headless":
 			# Single-threaded Web / headless: yield before and after load so browser stays responsive

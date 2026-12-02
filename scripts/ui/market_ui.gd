@@ -734,7 +734,7 @@ static func build_market_view(root: VBoxContainer, state: Dictionary, callbacks:
 	dot.color = COL_EMERALD
 	acc_hb.add_child(dot)
 	var srv_lbl := Label.new()
-	var mode_str := "ONLINE" if MarketService.server_mode == "online_http" else "LOCAL P2P"
+	var mode_str := "LOBBY 01"
 	srv_lbl.text = "%s • @%s" % [mode_str, MarketService.get_display_name()]
 	srv_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 	srv_lbl.add_theme_font_size_override("font_size", 11)
@@ -2326,11 +2326,13 @@ static func _build_profile_tab(root: VBoxContainer, state: Dictionary, callbacks
 	h_lbl.add_theme_color_override("font_color", COL_EMERALD)
 	id_vb.add_child(h_lbl)
 
+	var is_own_prof := (str(prof.get("username", "")) == MarketService.get_username())
+	var bal_coins := int(GameData.save_data["coins"]) if is_own_prof else int(prof.get("coins", 0))
 	for kpi in [
 		["ANÚNCIOS ATIVOS", "%d" % act_cnt, COL_GOLD],
 		["VENDAS REALIZADAS", "%d (%d moedas)" % [sc, sv], COL_EMERALD],
 		["COMPRAS REALIZADAS", "%d (%d moedas)" % [pc, pv], Color("#3B82F6")],
-		["SALDO LÍQUIDO", "%+d moedas" % net_v, COL_EMERALD if net_v >= 0 else Color("#EF4444")],
+		["SALDO ATUAL", "%d moedas" % bal_coins, COL_GOLD],
 	]:
 		var kp := PanelContainer.new()
 		kp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
