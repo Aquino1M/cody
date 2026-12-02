@@ -167,6 +167,7 @@ var _kill_streak_timer: float = 0.0
 var _headshot_streak: int = 0
 var match_headshots: int = 0
 var match_revives: int = 0
+var match_downs: int = 0
 var stamina: float = 100.0
 var max_stamina: float = 100.0
 var _sprint_exhausted: bool = false
@@ -303,6 +304,7 @@ func reset_player() -> void:
 	_headshot_streak = 0
 	match_headshots = 0
 	match_revives = 0
+	match_downs = 0
 	stamina = 100.0
 	max_stamina = 100.0
 	_sprint_exhausted = false
@@ -1258,6 +1260,7 @@ func take_player_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> voi
 			has_alive_ally = world_ref.has_alive_teammate()
 		if has_alive_ally:
 			downed = true
+			match_downs += 1
 			bleedout_timer = 30.0
 			reloading = false
 			if is_instance_valid(muzzle_flash):
@@ -1265,6 +1268,7 @@ func take_player_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> voi
 			emit_signal("game_message", "VOCÊ FOI DERRUBADO! AGUARDANDO AMIGO REVIVER (5s)!", Color("#ef4444"))
 			emit_signal("stats_changed")
 			return
+		match_downs += 1
 		_finish_downed_death()
 
 func _finish_downed_death() -> void:

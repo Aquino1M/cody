@@ -120,7 +120,7 @@
 
 	<script src="index.js"></script>
 	<script>
-		const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":100018444,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+		const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":100021228,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 		const GODOT_THREADS_ENABLED = false;
 		const engine = new Engine(GODOT_CONFIG);
 
@@ -158,6 +158,15 @@
 			}
 			window.addEventListener('pointerdown', unlockWebAudio, { passive: true });
 			window.addEventListener('keydown', unlockWebAudio, { passive: true });
+			// Prevent TAB from stealing focus away from canvas so TAB opens the BO2 Zombies scoreboard
+			window.addEventListener('keydown', function (e) {
+				if (e.key === 'Tab') {
+					const ae = document.activeElement;
+					if (!ae || ae === document.body || ae.id === 'canvas') {
+						e.preventDefault();
+					}
+				}
+			}, { passive: false });
 
 			engine.startGame({
 				onProgress: function (current, total) {

@@ -156,6 +156,15 @@
 			}
 			window.addEventListener('pointerdown', unlockWebAudio, { passive: true });
 			window.addEventListener('keydown', unlockWebAudio, { passive: true });
+			// Prevent TAB from stealing focus away from canvas so TAB opens the BO2 Zombies scoreboard
+			window.addEventListener('keydown', function (e) {
+				if (e.key === 'Tab') {
+					const ae = document.activeElement;
+					if (!ae || ae === document.body || ae.id === 'canvas') {
+						e.preventDefault();
+					}
+				}
+			}, { passive: false });
 
 			engine.startGame({
 				onProgress: function (current, total) {

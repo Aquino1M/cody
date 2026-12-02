@@ -2678,36 +2678,73 @@ func get_alive_teammate_node() -> Node3D:
 			return rp["node"] as Node3D
 	return null
 
+func get_effective_ping_ms() -> int:
+	if net_ping_ms > 0:
+		return net_ping_ms
+	return int(NetService.lobby_ping_ms)
+
 func get_scoreboard_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	var me := MarketService.get_username() if MarketService.is_logged_in() else "você"
+	var me := MarketService.get_display_name() if MarketService.is_logged_in() else "Você"
+	var me_user := MarketService.get_username() if MarketService.is_logged_in() else ""
 	var my_wep := str(player.current_weapon) if is_instance_valid(player) else "pistol"
 	var my_pap := bool(player.pack_a_punched.get(my_wep, false)) if is_instance_valid(player) else false
+	var my_ping := get_effective_ping_ms()
 	rows.append({
 		"name": me,
 		"pts": GameData.match_points,
 		"kills": GameData.match_kills,
+		"downs": int(player.match_downs) if is_instance_valid(player) and "match_downs" in player else 0,
 		"hs": int(player.match_headshots) if is_instance_valid(player) and "match_headshots" in player else 0,
 		"revives": int(player.match_revives) if is_instance_valid(player) and "match_revives" in player else 0,
 		"downed": bool(player.get("downed")) if is_instance_valid(player) else false,
 		"wep": str(GameData.WEAPONS.get(my_wep, {"name": my_wep})["name"]),
 		"pap": my_pap,
+		"ping": my_ping,
 		"self": true,
 	})
+	var seen := {}
+	if me_user != "":
+		seen[me_user] = true
 	for uname in _remote_players.keys():
 		var rp: Dictionary = _remote_players[uname]
 		var rw := str(rp.get("wep", "pistol"))
+		seen[str(uname)] = true
 		rows.append({
-			"name": str(uname),
+			"name": str(rp.get("display_name", uname)),
 			"pts": int(rp.get("pts", 0)),
 			"kills": int(rp.get("kills", 0)),
+			"downs": int(rp.get("downs", 0)),
 			"hs": int(rp.get("hs", 0)),
 			"revives": int(rp.get("revives", 0)),
 			"downed": bool(rp.get("downed", false)),
 			"wep": str(GameData.WEAPONS.get(rw, {"name": rw})["name"]),
 			"pap": false,
+			"ping": int(rp.get("ping", 0)),
 			"self": false,
 		})
+	# Include room members who have not sent a live state packet yet
+	if NetService.is_multiplayer_match() and typeof(NetService.current_room.get("players")) == TYPE_ARRAY:
+		for rpl in NetService.current_room["players"]:
+			if typeof(rpl) != TYPE_DICTIONARY:
+				continue
+			var ru := str(rpl.get("username", ""))
+			if ru == "" or seen.has(ru):
+				continue
+			seen[ru] = true
+			rows.append({
+				"name": str(rpl.get("display_name", ru)),
+				"pts": GameData.START_POINTS,
+				"kills": 0,
+				"downs": 0,
+				"hs": 0,
+				"revives": 0,
+				"downed": false,
+				"wep": "1911 Pistol",
+				"pap": false,
+				"ping": 0,
+				"self": false,
+			})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary): return int(a["pts"]) > int(b["pts"]))
 	return rows
 
@@ -2809,8 +2846,11 @@ func _sync_multiplayer(dt: float) -> void:
 			"hp": int(round(player.hp)),
 			"pts": GameData.match_points,
 			"kills": GameData.match_kills,
+			"downs": int(player.match_downs) if "match_downs" in player else 0,
 			"hs": int(player.match_headshots) if "match_headshots" in player else 0,
 			"revives": int(player.match_revives) if "match_revives" in player else 0,
+			"ping": get_effective_ping_ms(),
+			"display_name": MarketService.get_display_name(),
 		})
 	if NetService.is_host():
 		_net_world_timer -= dt
@@ -2881,8 +2921,12 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	rp["wep"] = str(st.get("wep", "pistol"))
 	rp["pts"] = int(st.get("pts", rp.get("pts", 0)))
 	rp["kills"] = int(st.get("kills", rp.get("kills", 0)))
+	rp["downs"] = int(st.get("downs", rp.get("downs", 0)))
 	rp["hs"] = int(st.get("hs", rp.get("hs", 0)))
 	rp["revives"] = int(st.get("revives", rp.get("revives", 0)))
+	rp["ping"] = int(st.get("ping", rp.get("ping", 0)))
+	if str(st.get("display_name", "")) != "":
+		rp["display_name"] = str(st.get("display_name"))
 
 func _disable_node_shadows(n: Node) -> void:
 	if n is MeshInstance3D:

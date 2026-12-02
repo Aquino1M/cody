@@ -15,6 +15,19 @@ var cached_rooms: Array[Dictionary] = []
 var current_room: Dictionary = {}
 var ws_port: int = 8061
 var lobby_ping_ms: int = 0
+var _ping_busy: bool = false
+
+func measure_ping() -> void:
+	if _ping_busy or DisplayServer.get_name() == "headless":
+		return
+	if not MarketService.is_logged_in() and not is_multiplayer_match():
+		return
+	_ping_busy = true
+	var t0 := Time.get_ticks_msec()
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/ping", {}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+	_ping_busy = false
 var _ws: WebSocketPeer = null
 var _ws_hello_sent: bool = false
 var _ws_is_supabase: bool = false

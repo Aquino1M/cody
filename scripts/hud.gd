@@ -86,6 +86,8 @@ var _low_ammo_hint: PanelContainer = null
 
 var _compass_ctrl: Control = null
 var _fps_lbl: Label = null
+var _ping_lbl: Label = null
+var _ping_probe_timer: float = 0.2
 var _fps_timer: float = 0.0
 
 var _op_backdrop: Control = null
@@ -927,18 +929,35 @@ func _setup_compass_and_telemetry() -> void:
 	_fps_lbl = Label.new()
 	_fps_lbl.anchor_left = 1.0
 	_fps_lbl.anchor_right = 1.0
-	_fps_lbl.offset_left = -240.0
+	_fps_lbl.offset_left = -280.0
 	_fps_lbl.offset_top = 16.0
 	_fps_lbl.offset_right = -28.0
 	_fps_lbl.offset_bottom = 34.0
 	_fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fps_lbl.add_theme_font_size_override("font_size", 11)
-	_fps_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94, 0.58))
+	_fps_lbl.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94, 0.72))
 	_fps_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
 	_fps_lbl.add_theme_constant_override("shadow_offset_x", 1)
 	_fps_lbl.add_theme_constant_override("shadow_offset_y", 1)
 	_fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_lbl)
+
+	_ping_lbl = Label.new()
+	_ping_lbl.anchor_left = 1.0
+	_ping_lbl.anchor_right = 1.0
+	_ping_lbl.offset_left = -280.0
+	_ping_lbl.offset_top = 33.0
+	_ping_lbl.offset_right = -28.0
+	_ping_lbl.offset_bottom = 50.0
+	_ping_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ping_lbl.add_theme_font_size_override("font_size", 11)
+	_ping_lbl.add_theme_color_override("font_color", Color("#4ADE80"))
+	_ping_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	_ping_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	_ping_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	_ping_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ping_lbl.visible = false
+	add_child(_ping_lbl)
 
 func _setup_center_combat_overlays() -> void:
 	cross_top.visible = false
@@ -1318,17 +1337,17 @@ func _setup_scoreboard_and_coop() -> void:
 	_scoreboard_panel.anchor_right = 0.5
 	_scoreboard_panel.anchor_top = 0.5
 	_scoreboard_panel.anchor_bottom = 0.5
-	_scoreboard_panel.offset_left = -390.0
-	_scoreboard_panel.offset_right = 390.0
-	_scoreboard_panel.offset_top = -140.0
-	_scoreboard_panel.offset_bottom = 140.0
+	_scoreboard_panel.offset_left = -430.0
+	_scoreboard_panel.offset_right = 430.0
+	_scoreboard_panel.offset_top = -155.0
+	_scoreboard_panel.offset_bottom = 155.0
 	_scoreboard_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb_style := StyleBoxFlat.new()
-	sb_style.bg_color = Color(0.03, 0.05, 0.09, 0.96)
-	sb_style.border_color = Color("#38BDF8")
+	sb_style.bg_color = Color(0.035, 0.042, 0.062, 0.94)
+	sb_style.border_color = Color("#FF6A00")
 	sb_style.set_border_width_all(1)
-	sb_style.border_width_top = 2
-	sb_style.set_corner_radius_all(6)
+	sb_style.border_width_top = 3
+	sb_style.set_corner_radius_all(5)
 	sb_style.set_content_margin_all(18)
 	_scoreboard_panel.add_theme_stylebox_override("panel", sb_style)
 	var sb_vb := VBoxContainer.new()
@@ -1336,15 +1355,15 @@ func _setup_scoreboard_and_coop() -> void:
 	_scoreboard_panel.add_child(sb_vb)
 	_scoreboard_lbl = Label.new()
 	_scoreboard_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_scoreboard_lbl.add_theme_font_size_override("font_size", 15)
+	_scoreboard_lbl.add_theme_font_size_override("font_size", 16)
 	_scoreboard_lbl.add_theme_color_override("font_color", Color("#FACC15"))
 	sb_vb.add_child(_scoreboard_lbl)
 	sb_vb.add_child(HSeparator.new())
 	var sb_grid := GridContainer.new()
 	sb_grid.name = "ScoreboardGrid"
-	sb_grid.columns = 6
-	sb_grid.add_theme_constant_override("h_separation", 22)
-	sb_grid.add_theme_constant_override("v_separation", 6)
+	sb_grid.columns = 7
+	sb_grid.add_theme_constant_override("h_separation", 20)
+	sb_grid.add_theme_constant_override("v_separation", 7)
 	sb_vb.add_child(sb_grid)
 	_scoreboard_panel.visible = false
 	add_child(_scoreboard_panel)
@@ -1392,20 +1411,39 @@ func _process(delta: float) -> void:
 	_update_hud_sway(dt)
 
 func _update_telemetry(dt: float) -> void:
+	var is_online := NetService.is_multiplayer_match() or MarketService.is_logged_in()
+	if is_online and DisplayServer.get_name() != "headless":
+		_ping_probe_timer -= dt
+		if _ping_probe_timer <= 0.0:
+			_ping_probe_timer = 3.5
+			NetService.measure_ping()
 	if not is_instance_valid(_fps_lbl):
 		return
 	var show_fps := bool(GameData.save_data.get("show_fps", true))
 	_fps_lbl.visible = show_fps
-	if not show_fps:
+	if is_instance_valid(_ping_lbl):
+		_ping_lbl.visible = is_online
+	if not show_fps and not is_online:
 		return
 	_fps_timer -= dt
 	if _fps_timer <= 0.0:
 		_fps_timer = 0.30
 		var rpct := int(round(float(GameData.save_data.get("render_scale", 0.75)) * 100.0))
-		var ping_txt := ""
-		if NetService.is_multiplayer_match() and is_instance_valid(_world_ref) and int(_world_ref.get("net_ping_ms")) > 0:
-			ping_txt = "  |  %dms" % int(_world_ref.get("net_ping_ms"))
-		_fps_lbl.text = "%d FPS  |  ESCALA %d%%%s" % [Engine.get_frames_per_second(), rpct, ping_txt]
+		if show_fps:
+			_fps_lbl.text = "%d FPS  |  ESCALA %d%%" % [Engine.get_frames_per_second(), rpct]
+		if is_instance_valid(_ping_lbl) and is_online:
+			var pms := 0
+			if is_instance_valid(_world_ref) and _world_ref.has_method("get_effective_ping_ms"):
+				pms = int(_world_ref.get_effective_ping_ms())
+			else:
+				pms = int(NetService.lobby_ping_ms)
+			if pms > 0:
+				_ping_lbl.text = "PING %d ms" % pms
+				var pcol := Color("#4ADE80") if pms < 75 else (Color("#FACC15") if pms < 150 else Color("#F87171"))
+				_ping_lbl.add_theme_color_override("font_color", pcol)
+			else:
+				_ping_lbl.text = "PING ONLINE"
+				_ping_lbl.add_theme_color_override("font_color", Color("#38BDF8"))
 
 func _update_timers_and_vfx(dt: float) -> void:
 	if _toast_timer > 0.0:
@@ -2040,35 +2078,58 @@ func _refresh_scoreboard() -> void:
 	if not is_instance_valid(_scoreboard_lbl) or not is_instance_valid(_world_ref) or not _world_ref.has_method("get_scoreboard_rows"):
 		return
 	var rows: Array = _world_ref.get_scoreboard_rows()
-	var mode_str := "CO-OP SALA " + NetService.get_room_code() if NetService.is_multiplayer_match() else "SOLO"
-	_scoreboard_lbl.text = "PLACAR TÁTICO  |  %s  |  ROUND %d" % [mode_str, GameData.match_round]
+	var mode_str := "CO-OP SALA " + NetService.get_room_code() if NetService.is_multiplayer_match() else "MODO SOLO"
+	_scoreboard_lbl.text = "PLACAR  •  CODY ZOMBIES  •  %s  •  ROUND %d" % [mode_str, GameData.match_round]
 	var grid := _scoreboard_panel.find_child("ScoreboardGrid", true, false) as GridContainer
 	if grid == null:
 		return
 	for c in grid.get_children():
 		grid.remove_child(c)
 		c.queue_free()
-	var hdrs := ["JOGADOR", "PONTOS", "ABATES", "HS", "REV", "ARMA"]
+	var hdrs := ["JOGADOR", "DINHEIRO", "KILLS", "CAIU", "REVIVES", "HEADSHOTS", "PING"]
 	for i in hdrs.size():
 		var hl := Label.new()
 		hl.text = hdrs[i]
 		hl.add_theme_font_size_override("font_size", 12)
-		hl.add_theme_color_override("font_color", Color("#94A3B8"))
-		if i == 0 or i == 5:
+		hl.add_theme_color_override("font_color", Color("#FF8A3D") if i == 0 else Color("#94A3B8"))
+		if i == 0:
 			hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		grid.add_child(hl)
 	for r in rows:
-		var nm := str(r["name"]).substr(0, 16)
+		var nm := str(r["name"]).substr(0, 18)
 		var tag := " (CAÍDO)" if bool(r["downed"]) else (" [PAP]" if bool(r["pap"]) else "")
-		var vals := [nm, "$%d" % int(r["pts"]), str(int(r["kills"])), str(int(r["hs"])), str(int(r["revives"])), str(r["wep"]).substr(0, 26) + tag]
-		var rcol := Color("#FACC15") if bool(r.get("self", false)) else Color("#E2E8F0")
+		var downs_n := int(r.get("downs", 0))
+		var r_ping := int(r.get("ping", 0))
+		var ping_str := ("%d ms" % r_ping) if r_ping > 0 else ("LOCAL" if not NetService.is_multiplayer_match() else "-- ms")
+		var vals := [
+			nm + tag,
+			"$%d" % int(r["pts"]),
+			str(int(r["kills"])),
+			str(downs_n),
+			str(int(r["revives"])),
+			str(int(r["hs"])),
+			ping_str,
+		]
+		var is_self := bool(r.get("self", false))
+		var rcol := Color("#FACC15") if is_self else Color("#E2E8F0")
 		for i in vals.size():
 			var vl := Label.new()
 			vl.text = vals[i]
-			vl.add_theme_font_size_override("font_size", 13)
-			vl.add_theme_color_override("font_color", Color("#4ADE80") if i == 1 else rcol)
-			if i == 0 or i == 5:
+			vl.add_theme_font_size_override("font_size", 14)
+			var col := rcol
+			if i == 1:
+				col = Color("#4ADE80")
+			elif i == 3 and downs_n > 0:
+				col = Color("#F87171")
+			elif i == 6 and r_ping > 0:
+				col = Color("#4ADE80") if r_ping < 75 else (Color("#FACC15") if r_ping < 150 else Color("#F87171"))
+			vl.add_theme_color_override("font_color", col)
+			if i == 0:
 				vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			else:
+				vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			grid.add_child(vl)
 
 func _on_message(text: String, color: Color) -> void:
