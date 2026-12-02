@@ -1,8 +1,9 @@
-﻿# CODY ZOMBIES — Script de Deploy Supabase (Banco + Edge Function Multiplayer/Dados)
+# CODY ZOMBIES — Script de Deploy Supabase (Banco + Edge Function Multiplayer/Dados)
 # Execute no PowerShell dentro de Voxel_Zombie_Godot:
 #   .\supabase\deploy_supabase.ps1
 $ErrorActionPreference = "Stop"
-Write-Host "1/4 Autenticando na Supabase CLI..." -ForegroundColor Cyan
+Write-Host "1/4 Autenticando na Supabase CLI (entre na conta dona do projeto lamzmuqetigcjecikhpd)..." -ForegroundColor Cyan
+npx supabase logout
 npx supabase login
 Write-Host "2/4 Vinculando projeto lamzmuqetigcjecikhpd..." -ForegroundColor Cyan
 npx supabase link --project-ref lamzmuqetigcjecikhpd

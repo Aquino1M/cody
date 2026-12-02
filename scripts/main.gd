@@ -191,6 +191,7 @@ var _online_mode_btn: Button = null
 var _online_mode_icon: TacticalIconScript = null
 var _was_mouse_captured: bool = false
 var _pointer_lock_banner: PanelContainer = null
+var _auth_mode: String = "login"
 var _cta_pulse_tween: Tween = null
 var _menu_entrance_tween: Tween = null
 var _map_select_silent: bool = true
@@ -1599,10 +1600,17 @@ func _open_auth_modal(status_msg: String = "", is_error: bool = false) -> void:
 	auth_overlay.visible = true
 	MarketUI.build_auth_modal(
 		auth_vbox, status_msg, is_error,
-		_on_auth_login, _on_auth_register, _on_auth_close
+		_on_auth_login, _on_auth_register, _on_auth_close,
+		_auth_mode, _on_auth_mode_changed
 	)
 
+func _on_auth_mode_changed(new_mode: String) -> void:
+	_auth_mode = "register" if new_mode == "register" else "login"
+	AudioSynth.play_ui_tab()
+	_open_auth_modal("", false)
+
 func _on_auth_login(user_txt: String, pass_txt: String) -> void:
+	_auth_mode = "login"
 	var res: Dictionary = await MarketService.login(user_txt, pass_txt)
 	if not auth_overlay.visible:
 		return
@@ -1620,6 +1628,7 @@ func _on_auth_login(user_txt: String, pass_txt: String) -> void:
 		_open_auth_modal(str(res.get("error", "Falha ao entrar no servidor.")), true)
 
 func _on_auth_register(user_txt: String, pass_txt: String, confirm_txt: String = "") -> void:
+	_auth_mode = "register"
 	if user_txt.strip_edges().length() < 3:
 		AudioSynth.play_purchase(false)
 		_open_auth_modal("Nickname precisa ter pelo menos 3 caracteres.", true)

@@ -538,13 +538,15 @@ static func _market_price_stats(skin_id: String) -> Dictionary:
 		mn = mini(mn, p)
 	return {"count": prices.size(), "min": mn, "avg": int(round(float(sum) / float(prices.size())))}
 
-static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: bool, on_login: Callable, on_register: Callable, on_close: Callable) -> void:
+static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: bool, on_login: Callable, on_register: Callable, on_close: Callable, auth_mode: String = "login", on_mode_change: Callable = Callable()) -> void:
 	for c in root.get_children():
 		c.queue_free()
 	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	var auth_parent := root.get_parent()
 	if auth_parent is PanelContainer:
 		(auth_parent as PanelContainer).add_theme_stylebox_override("panel", _panel_style(COL_BG_DARK, COL_GOLD, 3, 2, 5, 22))
+
+	var is_register := (auth_mode == "register")
 
 	var hdr_hb := HBoxContainer.new()
 	hdr_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -558,27 +560,54 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	hdr_hb.add_child(hdr)
 
 	var sub := Label.new()
-	sub.text = "Entre ou crie sua conta (salva no Supabase) para acessar Multiplayer Online (Co-op), Mercado P2P e Passe de Batalha.\nModo ativo: %s" % ("Supabase Cloud (Online)" if MarketService.server_mode == "online_http" else "Servidor Local Compartilhado")
+	sub.text = "Entre ou crie sua conta para acessar Multiplayer Online (Co-op), Mercado P2P e Passe de Batalha."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sub.add_theme_color_override("font_color", Color("#94A3B8"))
 	sub.add_theme_font_size_override("font_size", 12)
 	root.add_child(sub)
 
+	# Mode tabs: ENTRAR NA CONTA (2 fields) vs CRIAR CONTA (3 fields)
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	root.add_child(mode_row)
+
+	var tab_login := Button.new()
+	tab_login.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_login.custom_minimum_size = Vector2(0, 36)
+	_style_btn(tab_login, Color("#15803D") if not is_register else Color("#111724"), Color("#4ADE80") if not is_register else Color("#334155"), Color.WHITE if not is_register else Color("#94A3B8"))
+	_icon_btn_row(tab_login, "check", Color.WHITE if not is_register else Color("#94A3B8"), Color("#86EFAC"), "ENTRAR NA CONTA", 12)
+	tab_login.pressed.connect(func():
+		if on_mode_change.is_valid():
+			on_mode_change.call("login")
+	)
+	mode_row.add_child(tab_login)
+
+	var tab_reg := Button.new()
+	tab_reg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_reg.custom_minimum_size = Vector2(0, 36)
+	_style_btn(tab_reg, Color("#1E3A5F") if is_register else Color("#111724"), Color("#3B82F6") if is_register else Color("#334155"), Color.WHITE if is_register else Color("#94A3B8"))
+	_icon_btn_row(tab_reg, "operator", Color.WHITE if is_register else Color("#94A3B8"), Color("#93C5FD"), "CRIAR CONTA", 12, Vector2(15, 15), 6)
+	tab_reg.pressed.connect(func():
+		if on_mode_change.is_valid():
+			on_mode_change.call("register")
+	)
+	mode_row.add_child(tab_reg)
+
 	var user_lbl := Label.new()
-	user_lbl.text = "Nickname (mín. 3 caracteres):"
+	user_lbl.text = "Nickname (mín. 3 caracteres):" if is_register else "Nickname:"
 	user_lbl.add_theme_font_size_override("font_size", 12)
 	user_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	root.add_child(user_lbl)
 	var user_edit := LineEdit.new()
 	user_edit.name = "AuthUserInput"
-	user_edit.placeholder_text = "Ex: Aquino"
+	user_edit.placeholder_text = "Usuário"
 	user_edit.custom_minimum_size = Vector2(0, 36)
 	_style_input(user_edit)
 	root.add_child(user_edit)
 
 	var pw_lbl := Label.new()
-	pw_lbl.text = "Senha (mín. 4 caracteres):"
+	pw_lbl.text = "Senha (mín. 4 caracteres):" if is_register else "Senha:"
 	pw_lbl.add_theme_font_size_override("font_size", 12)
 	pw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
 	root.add_child(pw_lbl)
@@ -590,18 +619,20 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 	_style_input(pw_edit)
 	root.add_child(pw_edit)
 
-	var cpw_lbl := Label.new()
-	cpw_lbl.text = "Confirmar Senha (obrigatório ao criar conta):"
-	cpw_lbl.add_theme_font_size_override("font_size", 12)
-	cpw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
-	root.add_child(cpw_lbl)
-	var cpw_edit := LineEdit.new()
-	cpw_edit.name = "AuthConfirmPassInput"
-	cpw_edit.placeholder_text = "Repita sua senha para criar conta..."
-	cpw_edit.secret = true
-	cpw_edit.custom_minimum_size = Vector2(0, 36)
-	_style_input(cpw_edit)
-	root.add_child(cpw_edit)
+	var cpw_edit: LineEdit = null
+	if is_register:
+		var cpw_lbl := Label.new()
+		cpw_lbl.text = "Confirmar Senha:"
+		cpw_lbl.add_theme_font_size_override("font_size", 12)
+		cpw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+		root.add_child(cpw_lbl)
+		cpw_edit = LineEdit.new()
+		cpw_edit.name = "AuthConfirmPassInput"
+		cpw_edit.placeholder_text = "Confirme sua senha..."
+		cpw_edit.secret = true
+		cpw_edit.custom_minimum_size = Vector2(0, 36)
+		_style_input(cpw_edit)
+		root.add_child(cpw_edit)
 
 	if status_msg != "":
 		var st := Label.new()
@@ -611,28 +642,23 @@ static func build_auth_modal(root: VBoxContainer, status_msg: String, is_error: 
 		st.add_theme_color_override("font_color", Color("#F87171") if is_error else Color("#4ADE80"))
 		root.add_child(st)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	root.add_child(row)
-
-	var login_btn := Button.new()
-	login_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	login_btn.custom_minimum_size = Vector2(0, 40)
-	_style_btn(login_btn, Color("#15803D"), Color("#4ADE80"), Color.WHITE)
-	_icon_btn_row(login_btn, "check", Color.WHITE, Color("#86EFAC"), "ENTRAR NA CONTA", 13)
-	login_btn.pressed.connect(func(): on_login.call(user_edit.text, pw_edit.text))
-	row.add_child(login_btn)
-	user_edit.text_submitted.connect(func(_t: String): pw_edit.grab_focus())
-	pw_edit.text_submitted.connect(func(_t: String): on_login.call(user_edit.text, pw_edit.text))
-	cpw_edit.text_submitted.connect(func(_t: String): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
-
-	var reg_btn := Button.new()
-	reg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reg_btn.custom_minimum_size = Vector2(0, 40)
-	_style_btn(reg_btn, Color("#1E3A5F"), Color("#3B82F6"), Color.WHITE)
-	_icon_btn_row(reg_btn, "operator", Color.WHITE, Color("#93C5FD"), "CRIAR CONTA", 13, Vector2(16, 16), 6)
-	reg_btn.pressed.connect(func(): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
-	row.add_child(reg_btn)
+	var submit_btn := Button.new()
+	submit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	submit_btn.custom_minimum_size = Vector2(0, 42)
+	if is_register:
+		_style_btn(submit_btn, Color("#1E3A5F"), Color("#3B82F6"), Color.WHITE)
+		_icon_btn_row(submit_btn, "operator", Color.WHITE, Color("#93C5FD"), "CRIAR CONTA", 13, Vector2(16, 16), 6)
+		submit_btn.pressed.connect(func(): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
+		user_edit.text_submitted.connect(func(_t: String): pw_edit.grab_focus())
+		pw_edit.text_submitted.connect(func(_t: String): cpw_edit.grab_focus())
+		cpw_edit.text_submitted.connect(func(_t: String): on_register.call(user_edit.text, pw_edit.text, cpw_edit.text))
+	else:
+		_style_btn(submit_btn, Color("#15803D"), Color("#4ADE80"), Color.WHITE)
+		_icon_btn_row(submit_btn, "check", Color.WHITE, Color("#86EFAC"), "ENTRAR NA CONTA", 13)
+		submit_btn.pressed.connect(func(): on_login.call(user_edit.text, pw_edit.text))
+		user_edit.text_submitted.connect(func(_t: String): pw_edit.grab_focus())
+		pw_edit.text_submitted.connect(func(_t: String): on_login.call(user_edit.text, pw_edit.text))
+	root.add_child(submit_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "VOLTAR AO MENU"

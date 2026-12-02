@@ -102,9 +102,8 @@ func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe
 	var parsed = JSON.parse_string(text)
 	if typeof(parsed) == TYPE_DICTIONARY:
 		if code == 404 and str(parsed.get("code", "")) == "NOT_FOUND":
-			if DisplayServer.get_name() == "headless":
-				return {"_offline": true}
-			return {"ok": false, "error": "Backend Supabase (cody-api) ainda não publicado. Execute supabase\\deploy_supabase.ps1 para ativar contas na nuvem."}
+			# Gracefully fall back to local account store until cody-api is deployed on Supabase
+			return {"_offline": true}
 		return parsed
 	return {"ok": false, "error": "Resposta inválida (%d)" % code}
 
