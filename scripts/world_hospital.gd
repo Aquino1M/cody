@@ -70,15 +70,26 @@ func _make_linoleum_mat() -> StandardMaterial3D:
 	_shared_hosp_floor_mat = m
 	return m
 
-func _disable_shadows_recursive(n: Node) -> void:
+func _disable_shadows_recursive(n: Node, max_vis_dist: float = 0.0) -> void:
 	if n is MeshInstance3D:
-		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if max_vis_dist > 0.0:
+			mi.visibility_range_end = max_vis_dist
 	for c in n.get_children():
-		_disable_shadows_recursive(c)
+		_disable_shadows_recursive(c, max_vis_dist)
 
 func _place_model(res_path: String, pos: Vector3, rot_deg_y: float = 0.0, scl: Vector3 = Vector3.ONE, col_sz: Vector3 = Vector3.ZERO, col_offset_y: float = 0.65) -> Node3D:
-	# On WebGL2, skip repetitive non-colliding ceiling/IV-pole GLBs so Hospital loads fast without browser stall
-	if OS.has_feature("web") and col_sz == Vector3.ZERO and (res_path.ends_with("12_GrilleFluorescent.glb") or res_path.ends_with("MED_IVPole_A.gltf")):
+	# On WebGL2, skip non-colliding decorative GLBs so Hospital loads fast without browser stall
+	var is_web := OS.has_feature("web")
+	if is_web and col_sz == Vector3.ZERO and (
+		res_path.ends_with("12_GrilleFluorescent.glb")
+		or res_path.ends_with("MED_IVPole_A.gltf")
+		or res_path.ends_with("22_EntranceRibbedMat.glb")
+		or res_path.ends_with("16_ClinicWallClock.glb")
+		or res_path.ends_with("18_NoticeBoard.glb")
+		or res_path.ends_with("FIX_ExitSign.gltf")
+	):
 		return null
 	var packed := ResourceLoader.load(res_path) as PackedScene
 	if packed == null:
@@ -87,7 +98,7 @@ func _place_model(res_path: String, pos: Vector3, rot_deg_y: float = 0.0, scl: V
 	inst.position = pos
 	inst.rotation_degrees.y = rot_deg_y
 	inst.scale = scl
-	_disable_shadows_recursive(inst)
+	_disable_shadows_recursive(inst, 28.0 if is_web else 0.0)
 	map_geometry.add_child(inst)
 	if col_sz != Vector3.ZERO:
 		var cb := _add_collider_box("PropCol", pos + Vector3(0, col_offset_y, 0), col_sz, map_geometry)

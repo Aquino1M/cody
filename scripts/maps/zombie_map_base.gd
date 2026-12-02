@@ -1146,7 +1146,10 @@ void fragment() {
 	_precache_mystery_box_weapons()
 	_build_barricade_windows()
 	_init_zombie_pool()
-	_setup_navigation()
+	if OS.has_feature("web"):
+		call_deferred("_setup_navigation")
+	else:
+		_setup_navigation()
 
 	pap_node = Node3D.new()
 	pap_node.position = map_cfg["pap_pos"]
@@ -1367,7 +1370,7 @@ func _get_mystery_box_pool(p: CharacterBody3D = null) -> Array[String]:
 	return unowned if not unowned.is_empty() else all_exclusive
 
 func _precache_mystery_box_weapons() -> void:
-	if _box_weapon_pivot == null:
+	if _box_weapon_pivot == null or OS.has_feature("web"):
 		return
 	for wid in GameData.WEAPONS.keys():
 		if wid == "pistol" or _box_model_cache.has(wid):
@@ -2318,6 +2321,7 @@ func _repair_one_board(w: Dictionary, p: CharacterBody3D) -> void:
 	p.emit_signal("stats_changed")
 
 func _setup_navigation() -> void:
+	var is_web := OS.has_feature("web")
 	if _nav_region == null:
 		_nav_region = NavigationRegion3D.new()
 		_nav_region.name = "ZombieNavRegion"
@@ -2326,8 +2330,8 @@ func _setup_navigation() -> void:
 		_nav_mesh = NavigationMesh.new()
 		_nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 		_nav_mesh.geometry_collision_mask = 1
-		_nav_mesh.cell_size = 0.50
-		_nav_mesh.cell_height = 0.25
+		_nav_mesh.cell_size = 1.00 if is_web else 0.50
+		_nav_mesh.cell_height = 0.40 if is_web else 0.25
 		_nav_mesh.agent_radius = 0.50
 		_nav_mesh.agent_height = 1.75
 		_nav_mesh.agent_max_climb = 0.50
