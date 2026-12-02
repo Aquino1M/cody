@@ -193,6 +193,10 @@ var _warmup_nodes: Array[MeshInstance3D] = []
 
 var _vfx_pool_root: Node3D = null
 var _decal_pool: Array[MeshInstance3D] = []
+var _pap_tracer_pool: Array[MeshInstance3D] = []
+var _pap_tracer_idx: int = 0
+var _pap_tracer_list: Array[Dictionary] = []
+var _pap_aura_node: Node3D = null
 var _decal_idx: int = 0
 var _decals: Array[Node3D] = []
 
@@ -266,6 +270,8 @@ static func clear_static_caches() -> void:
 
 func _exit_tree() -> void:
 	_decal_pool.clear()
+	_pap_tracer_pool.clear()
+	_pap_tracer_list.clear()
 	_debris_pool.clear()
 	_casing_pool.clear()
 	_dmg_num_pool.clear()
@@ -894,10 +900,13 @@ func try_shoot() -> void:
 	var skin := GameData.get_weapon_skin(current_weapon)
 	var effect := str(skin["effect"])
 	if is_instance_valid(muzzle_flash):
+		var mf_mat := muzzle_flash.material_override as StandardMaterial3D
+		if mf_mat != null:
+			mf_mat.albedo_color = Color(0.95, 0.25, 1.0, 0.90) if is_pap else Color(1.0, 0.72, 0.18, 0.72)
 		muzzle_flash.visible = true
-		muzzle_flash.scale = Vector3.ONE * randf_range(0.85, 1.32)
+		muzzle_flash.scale = Vector3.ONE * randf_range(0.95, 1.45) if is_pap else Vector3.ONE * randf_range(0.85, 1.32)
 		muzzle_flash.rotation.z = randf_range(0.0, TAU)
-		muzzle_flash_timer = 0.035
+		muzzle_flash_timer = 0.042 if is_pap else 0.035
 	if is_instance_valid(_muzzle_light) and int(GameData.save_data.get("graphics_quality", 1)) >= 1:
 		_muzzle_light.light_color = Color("#e879f9") if is_pap else Color("#fbbf24")
 		_muzzle_light.light_energy = 0.95
@@ -1001,6 +1010,8 @@ func try_shoot() -> void:
 		var splash_r := float(w.get("splash_radius", 0.0))
 		if splash_r > 0.1 and world_ref != null and world_ref.has_method("trigger_explosion") and final_end != ray_end:
 			world_ref.trigger_explosion(final_end, splash_r * (1.25 if is_pap else 1.0), float(st["damage"]) * 0.65, self)
+		if is_pap and i < 2:
+			_spawn_pap_tracer(muzzle_world, final_end)
 		if NetService.is_multiplayer_match() and i == 0:
 			var shot_col_hex := "#e879f9" if is_pap else str(skin.get("color", "#fb923c"))
 			NetService.send_ws({
@@ -1959,11 +1970,14 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	_cur_sight_above_grip = reticle_y_rel
 	var muzzle_local := Vector3(0.0, maxf(0.02, rail_y_rel - 0.018), muzzle_z_rel - 0.03)
 	if is_instance_valid(weapon_holder):
-		for mname in ["MuzzlePoint", "SightPoint", "RightHandAnchor", "LeftHandAnchor"]:
+		for mname in ["MuzzlePoint", "SightPoint", "RightHandAnchor", "LeftHandAnchor", "PaPAura"]:
 			var old_m := weapon_holder.get_node_or_null(mname)
 			if old_m != null:
 				weapon_holder.remove_child(old_m)
 				old_m.queue_free()
+		_pap_aura_node = null
+		if is_pap:
+			_attach_pap_aura(weapon_holder, muzzle_z_rel, rail_y_rel)
 		var mp := Marker3D.new()
 		mp.name = "MuzzlePoint"
 		mp.position = muzzle_local
@@ -2168,8 +2182,8 @@ func _build_weapon_detail_textures() -> void:
 	_s_gun_normal_tex = ImageTexture.create_from_image(bump_img)
 	_s_gun_rough_tex = ImageTexture.create_from_image(rough_img)
 
-func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictionary, skin_id: String, is_skin_glb: bool, is_pap: bool) -> void:
-	if is_skin_glb and not is_pap:
+func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictionary, skin_id: String, is_skin_glb: bool, _is_pap: bool) -> void:
+	if is_skin_glb:
 		return
 
 	var skin_tex: Texture2D = null
@@ -2189,24 +2203,7 @@ func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictio
 				orig_col = (orig as StandardMaterial3D).albedo_color
 				orig_tex = (orig as StandardMaterial3D).albedo_texture
 
-			var cache_key := "%s|%s|%s|%d|%d" % [current_weapon, skin_id, "pap" if is_pap else "std", mi_idx, s]
-			if is_pap:
-				if _s_pap_mat == null:
-					_s_pap_mat = StandardMaterial3D.new()
-					_s_pap_mat.albedo_color = Color("#c084fc")
-					_s_pap_mat.emission_enabled = true
-					_s_pap_mat.emission = Color("#7e22ce")
-					_s_pap_mat.emission_energy_multiplier = 1.15
-					_s_pap_mat.metallic = 0.72
-					_s_pap_mat.roughness = 0.24
-					if _s_gun_normal_tex and not OS.has_feature("web"):
-						_s_pap_mat.normal_enabled = true
-						_s_pap_mat.normal_texture = _s_gun_normal_tex
-						_s_pap_mat.normal_scale = 0.35
-						_s_pap_mat.uv1_triplanar = true
-						_s_pap_mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
-				m.set_surface_override_material(s, _s_pap_mat)
-				continue
+			var cache_key := "%s|%s|std|%d|%d" % [current_weapon, skin_id, mi_idx, s]
 			if _s_weapon_mat_cache.has(cache_key):
 				m.set_surface_override_material(s, _s_weapon_mat_cache[cache_key])
 				continue
@@ -2386,6 +2383,22 @@ func _init_vfx_pools() -> void:
 		_vfx_pool_root.add_child(mi)
 		_decal_pool.append(mi)
 
+	var pap_tr_mesh := BoxMesh.new()
+	pap_tr_mesh.size = Vector3(0.016, 0.016, 1.0)
+	var pap_tr_mat := StandardMaterial3D.new()
+	pap_tr_mat.albedo_color = Color(0.95, 0.32, 1.0, 0.92)
+	pap_tr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pap_tr_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pap_tr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 4:
+		var tm := MeshInstance3D.new()
+		tm.mesh = pap_tr_mesh
+		tm.material_override = pap_tr_mat
+		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tm.visible = false
+		_vfx_pool_root.add_child(tm)
+		_pap_tracer_pool.append(tm)
+
 	for i in debris_cnt:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _shared_debris_mesh
@@ -2534,7 +2547,80 @@ func _spawn_damage_number(world_pos: Vector3, dmg: int, is_head: bool, killed: b
 	dl.visible = true
 	_dmg_num_list.append({"node": dl, "life": 0.55})
 
+func _attach_pap_aura(holder: Node3D, muzzle_z: float, rail_y: float) -> void:
+	if _s_pap_mat == null:
+		_s_pap_mat = StandardMaterial3D.new()
+		_s_pap_mat.albedo_color = Color(0.84, 0.28, 1.0, 0.24)
+		_s_pap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_s_pap_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_s_pap_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_s_pap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_s_pap_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var aura := Node3D.new()
+	aura.name = "PaPAura"
+	var cy_y := maxf(0.025, rail_y - 0.024)
+	var b_len := clampf(absf(muzzle_z) * 0.72, 0.14, 0.46)
+	# Subtle translucent purple-magenta energy sheath + 2 barrel halo rings (skin remains 100% visible)
+	var sheath := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.028
+	sm.bottom_radius = 0.032
+	sm.height = b_len
+	sm.radial_segments = 10
+	sheath.mesh = sm
+	sheath.material_override = _s_pap_mat
+	sheath.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheath.rotation_degrees.x = 90.0
+	sheath.position = Vector3(0.0, cy_y, muzzle_z * 0.56)
+	aura.add_child(sheath)
+	for rz in [muzzle_z * 0.34, muzzle_z * 0.86]:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.024
+		tm.outer_radius = 0.033
+		tm.rings = 14
+		tm.ring_segments = 6
+		ring.mesh = tm
+		ring.material_override = _s_pap_mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.rotation_degrees.x = 90.0
+		ring.position = Vector3(0.0, cy_y, rz)
+		aura.add_child(ring)
+	holder.add_child(aura)
+	_pap_aura_node = aura
+
+func _spawn_pap_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
+	if _pap_tracer_pool.is_empty():
+		return
+	var diff := end_pos - start_pos
+	var dist := diff.length()
+	if dist < 0.25:
+		return
+	var tm := _pap_tracer_pool[_pap_tracer_idx % _pap_tracer_pool.size()]
+	_pap_tracer_idx += 1
+	if not is_instance_valid(tm):
+		return
+	var seg_len := minf(dist, 28.0)
+	var dir := diff / dist
+	var mid := start_pos + dir * (seg_len * 0.5)
+	tm.visible = true
+	tm.global_position = mid
+	tm.look_at(mid + dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT)
+	tm.scale = Vector3(1.0, 1.0, seg_len)
+	_pap_tracer_list.append({"node": tm, "life": 0.075})
+
 func _update_fx(dt: float) -> void:
+	if is_instance_valid(_pap_aura_node) and _s_pap_mat != null:
+		var pulse := 0.18 + 0.09 * sin(Time.get_ticks_msec() * 0.0055)
+		_s_pap_mat.albedo_color.a = pulse
+	for i in range(_pap_tracer_list.size() - 1, -1, -1):
+		var tr: Dictionary = _pap_tracer_list[i]
+		tr["life"] = float(tr["life"]) - dt
+		var tn: Node3D = tr["node"]
+		if float(tr["life"]) <= 0.0 or not is_instance_valid(tn):
+			if is_instance_valid(tn):
+				tn.visible = false
+			_pap_tracer_list.remove_at(i)
 	if _warmup_frames > 0:
 		_warmup_frames -= 1
 		if _warmup_frames == 0:

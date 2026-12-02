@@ -1578,8 +1578,6 @@ func _start_round(num: int) -> void:
 	AudioSynth.play_round_bell()
 	ZombieSDK.record_round(num)
 	emit_signal("round_changed", num, count, count)
-	if is_instance_valid(player) and num >= 3 and not bool(player.pack_a_punched.get(player.current_weapon, false)):
-		player.emit_signal("game_message", "ROUND %d — ARMAS SEM PACK-A-PUNCH PERDEM DANO! USE A MÁQUINA ($ 5000)" % num, Color("#c084fc"))
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
