@@ -9,6 +9,9 @@ signal peer_shot_received(username: String, data: Dictionary)
 signal world_state_received(state: Dictionary)
 signal door_buy_requested(zone: String)
 signal zombie_hit_requested(z_idx: int, dmg: float, is_head: bool, effect: String, wep_id: String, attacker_name: String)
+signal zombie_died_received(z_id: int, pos: Vector3)
+signal player_damage_received(target_user: String, dmg: float, from_pos: Vector3)
+signal powerup_received(pid: String, by_user: String)
 signal revive_received(target_user: String, reviver: String)
 
 var cached_rooms: Array[Dictionary] = []
@@ -401,7 +404,7 @@ func _send_ws_relay(msg: Dictionary) -> void:
 func send_ws(msg: Dictionary) -> void:
 	var op := str(msg.get("op", ""))
 	# High-frequency realtime packets fly directly over WebRTC P2P UDP (1-20ms) when connected!
-	if p2p_active and OS.has_feature("web") and op in ["player_state", "world_state", "shoot"]:
+	if p2p_active and OS.has_feature("web") and op in ["player_state", "world_state", "shoot", "hit_zombie", "zombie_die", "player_dmg", "powerup"]:
 		var sent := int(JavaScriptBridge.eval("window.__codyRTC ? window.__codyRTC.sendFast(%s) : 0" % JSON.stringify(JSON.stringify(msg)), true))
 		var expected := maxi(1, current_room.get("players", []).size() - 1)
 		if sent >= expected:
@@ -455,6 +458,15 @@ func _handle_ws_msg(msg: Dictionary) -> void:
 				emit_signal("match_start_requested", str(msg.get("map_id", current_room.get("map_id", "hospital"))))
 		"revive":
 			emit_signal("revive_received", str(msg.get("target", "")), sender)
+		"zombie_die":
+			if not is_host():
+				emit_signal("zombie_died_received", int(msg.get("id", 0)), Vector3(float(msg.get("x", 0.0)), float(msg.get("y", 0.0)), float(msg.get("z", 0.0))))
+		"player_dmg":
+			var fa: Array = msg.get("from", [0.0, 0.0, 0.0])
+			var fp := Vector3(float(fa[0]), float(fa[1]), float(fa[2])) if fa.size() >= 3 else Vector3.ZERO
+			emit_signal("player_damage_received", str(msg.get("target", "")), float(msg.get("dmg", 0.0)), fp)
+		"powerup":
+			emit_signal("powerup_received", str(msg.get("pid", "")), sender)
 
 func _can_probe_http() -> bool:
 	return not MarketService.auth_token.begins_with("loc_")

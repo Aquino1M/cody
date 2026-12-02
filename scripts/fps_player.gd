@@ -418,8 +418,11 @@ func get_weapon_stats(wep_id: String) -> Dictionary:
 		"reload": float(w["reload"]) * pap_rel * (0.5 if bool(active_perks.get("speedCola", false)) else 1.0) * float(sk.get("reload_mult", 1.0)),
 	}
 
+func _is_input_blocked() -> bool:
+	return Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless"
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_dead or get_tree().paused or (Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless"):
+	if _is_dead or get_tree().paused or _is_input_blocked():
 		return
 	if event is InputEventMouseMotion:
 		var sens: float = float(GameData.save_data["sensitivity"])
@@ -521,7 +524,7 @@ func _physics_process(delta: float) -> void:
 			return
 		if not is_on_floor():
 			velocity.y -= GRAVITY * dt
-		var d_in := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var d_in := Vector2.ZERO if _is_input_blocked() else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		var d_wish := (Basis(Vector3.UP, yaw) * Vector3(d_in.x, 0.0, d_in.y)).normalized()
 		velocity.x = lerpf(velocity.x, d_wish.x * 1.15, clampf(8.0 * dt, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, d_wish.z * 1.15, clampf(8.0 * dt, 0.0, 1.0))
@@ -551,7 +554,7 @@ func _physics_process(delta: float) -> void:
 			if hands_anim and not reloading and hands_anim.has_animation("GroundImpact"):
 				hands_anim.play("GroundImpact")
 		_fall_vy = 0.0
-		if Input.is_action_just_pressed("jump"):
+		if not _is_input_blocked() and Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_SPEED * j_mult
 			_slide_timer = 0.0
 			landing_spring = 0.04
@@ -559,16 +562,17 @@ func _physics_process(delta: float) -> void:
 	was_on_floor = is_on_floor()
 
 	# Horizontal Movement, Tactical Sprint, Stamina, Crouch & Slide State Machine
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var ui_blocked := _is_input_blocked()
+	var input_dir := Vector2.ZERO if ui_blocked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var basis := Basis(Vector3.UP, yaw)
 	var wish_dir := (basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var aiming := Input.is_action_pressed("ads") and not reloading
-	if aiming or Input.is_action_pressed("shoot") or reloading:
+	var aiming := (not ui_blocked) and Input.is_action_pressed("ads") and not reloading
+	if aiming or ((not ui_blocked) and Input.is_action_pressed("shoot")) or reloading:
 		inspecting = false
-	var crouch_held := Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_CTRL)
-	var shift_held := Input.is_action_pressed("sprint") and not crouch_held and not _sprint_exhausted
-	var shoot_held := Input.is_action_pressed("shoot")
-	if Input.is_action_pressed("interact") and world_ref and world_ref.has_method("tick_hold_interact"):
+	var crouch_held := (not ui_blocked) and (Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_CTRL))
+	var shift_held := (not ui_blocked) and Input.is_action_pressed("sprint") and not crouch_held and not _sprint_exhausted
+	var shoot_held := (not ui_blocked) and Input.is_action_pressed("shoot")
+	if (not ui_blocked) and Input.is_action_pressed("interact") and world_ref and world_ref.has_method("tick_hold_interact"):
 		world_ref.tick_hold_interact(self, dt)
 	elif Input.is_action_just_released("interact") and world_ref and "_win_repair_timer" in world_ref:
 		world_ref._win_repair_timer = 0.0
@@ -585,7 +589,7 @@ func _physics_process(delta: float) -> void:
 
 	# AAA COD Black Ops Tactical Slide: Sprint + Crouch (C or Ctrl) launches low high-momentum slide
 	_slide_cooldown = maxf(0.0, _slide_cooldown - dt)
-	var crouch_just := Input.is_action_just_pressed("crouch") or (Input.is_key_pressed(KEY_CTRL) and not crouch_held)
+	var crouch_just := (not ui_blocked) and (Input.is_action_just_pressed("crouch") or (Input.is_key_pressed(KEY_CTRL) and not crouch_held))
 	var cur_hspd := Vector2(velocity.x, velocity.z).length()
 	if crouch_just and is_on_floor() and _slide_timer <= 0.0 and _slide_cooldown <= 0.0 and (shift_held or cur_hspd > 5.0) and cur_hspd > 4.0:
 		_slide_timer = 0.68
@@ -598,7 +602,7 @@ func _physics_process(delta: float) -> void:
 		if _slide_timer <= 0.0:
 			_slide_cooldown = 0.35
 		# COD Slide-Cancel Jump
-		if Input.is_action_just_pressed("jump") and is_on_floor():
+		if (not ui_blocked) and Input.is_action_just_pressed("jump") and is_on_floor():
 			_slide_timer = 0.0
 			_slide_cooldown = 0.30
 			sliding = false
@@ -1047,6 +1051,16 @@ func try_melee() -> void:
 			if is_instance_valid(z) and ("hp" in z and z.hp > 0.0) and z.has_method("apply_damage"):
 				var dmg := 145.0
 				var killed: bool = z.apply_damage(dmg, false, "normal", self, current_weapon)
+				if NetService.is_multiplayer_match() and not NetService.is_host():
+					NetService.send_ws({
+						"op": "hit_zombie",
+						"user": MarketService.get_username(),
+						"z_idx": int(z.get_meta("net_id", -1)),
+						"dmg": dmg,
+						"is_head": false,
+						"effect": "normal",
+						"wep_id": current_weapon,
+					})
 				AudioSynth.play_melee_hit()
 				_trauma = minf(1.0, _trauma + 0.18)
 				_spawn_blood_fx(hit["position"], fwd, 3)

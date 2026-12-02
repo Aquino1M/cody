@@ -147,6 +147,9 @@ func _ready() -> void:
 		NetService.world_state_received.connect(_on_net_world_state)
 		NetService.door_buy_requested.connect(_on_net_door_buy)
 		NetService.zombie_hit_requested.connect(_on_net_zombie_hit)
+		NetService.zombie_died_received.connect(_on_net_zombie_died)
+		NetService.player_damage_received.connect(_on_net_player_damage)
+		NetService.powerup_received.connect(_on_net_powerup)
 		NetService.revive_received.connect(_on_net_revive)
 	if not NetService.is_multiplayer_match() or NetService.is_host():
 		_start_round(1)
@@ -1888,6 +1891,15 @@ func _on_zombie_died(z_node: Node, pos: Vector3, is_boss: bool) -> void:
 	var alive_now := _living_zombies_count()
 	var rem := alive_now + spawn_queue.size()
 	emit_signal("round_changed", GameData.match_round, maxi(0, rem), round_total)
+	if NetService.is_multiplayer_match() and NetService.is_host() and is_instance_valid(z_node):
+		var dz_id := int(z_node.get_meta("net_id", 0))
+		if dz_id > 0:
+			NetService.send_ws({
+				"op": "zombie_die",
+				"user": MarketService.get_username(),
+				"id": dz_id,
+				"x": snappedf(pos.x, 0.02), "y": snappedf(pos.y, 0.02), "z": snappedf(pos.z, 0.02),
+			})
 	# Immediate BO2 replacement trigger when a zombie dies and queue still has pending spawns
 	var max_active_r := 14 if OS.has_feature("web") else MAX_ACTIVE_ZOMBIES
 	if (not NetService.is_multiplayer_match() or NetService.is_host()) and not spawn_queue.is_empty() and alive_now < max_active_r:
@@ -2036,7 +2048,9 @@ func _build_powerup_visual(pid: String, mat: StandardMaterial3D) -> Node3D:
 	holder.add_child(fb)
 	return holder
 
-func _activate_powerup(pid: String) -> void:
+func _activate_powerup(pid: String, from_net: bool = false) -> void:
+	if not from_net and NetService.is_multiplayer_match():
+		NetService.send_ws({"op": "powerup", "user": MarketService.get_username(), "pid": pid})
 	AudioSynth.play_powerup()
 	match pid:
 		"max_ammo":
@@ -2106,9 +2120,20 @@ func trigger_explosion(pos: Vector3, radius: float, dmg: float, attacker: Node =
 			var z_dist: float = (z as Node3D).global_position.distance_to(pos)
 			if z_dist <= radius:
 				var dealt: float = 999999.0 if inst_kill else dmg * lerpf(1.0, 0.45, clampf(z_dist / maxf(0.5, radius), 0.0, 1.0))
-				var killed: bool = z.apply_damage(dealt, false, "fire", credit_node, credit_node.current_weapon if "current_weapon" in credit_node else "pistol")
+				var wep_used: String = str(credit_node.current_weapon) if "current_weapon" in credit_node else "pistol"
+				var killed: bool = z.apply_damage(dealt, false, "fire", credit_node, wep_used)
+				if NetService.is_multiplayer_match() and not NetService.is_host():
+					NetService.send_ws({
+						"op": "hit_zombie",
+						"user": MarketService.get_username(),
+						"z_idx": int(z.get_meta("net_id", -1)),
+						"dmg": dealt,
+						"is_head": false,
+						"effect": "fire",
+						"wep_id": wep_used,
+					})
 				if credit_node and credit_node.has_method("award_combat_event"):
-					credit_node.award_combat_event(int(round(dealt)), killed, false, credit_node.current_weapon if "current_weapon" in credit_node else "pistol", z.global_position + Vector3.UP, true)
+					credit_node.award_combat_event(int(round(dealt)), killed, false, wep_used, z.global_position + Vector3.UP, true)
 	player.emit_signal("stats_changed")
 
 func _dist_xz(a: Vector3, b: Vector3) -> float:
@@ -2755,6 +2780,22 @@ func get_alive_teammate_node() -> Node3D:
 			return rp["node"] as Node3D
 	return null
 
+func get_nearest_alive_player_node(from_pos: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d2 := INF
+	if is_instance_valid(player) and not bool(player.get("_is_dead")) and not bool(player.get("downed")):
+		best = player
+		best_d2 = from_pos.distance_squared_to(player.global_position)
+	for rp in _remote_players.values():
+		if not bool(rp.get("downed", false)):
+			var rn: Node3D = rp.get("node") as Node3D
+			if is_instance_valid(rn):
+				var d2 := from_pos.distance_squared_to(rn.global_position)
+				if d2 < best_d2:
+					best_d2 = d2
+					best = rn
+	return best if best != null else player
+
 func get_effective_ping_ms() -> int:
 	if NetService.p2p_active and NetService.p2p_ping_ms > 0:
 		return NetService.p2p_ping_ms
@@ -2930,15 +2971,19 @@ func _sync_multiplayer(dt: float) -> void:
 		if _revive_progress <= 0.0:
 			_revive_target = ""
 
-	# Smooth 60 FPS interpolation for remote zombies on Guest clients (eliminates 12Hz network stutter)
+	# Smooth 60 FPS interpolation + animations for remote zombies on Guest clients
 	if not NetService.is_host():
 		for zid in _remote_zombies.keys():
 			var rz: CharacterBody3D = _remote_zombies[zid]
 			if is_instance_valid(rz) and rz.has_meta("net_target_pos"):
 				var tpos: Vector3 = rz.get_meta("net_target_pos")
 				var tyaw: float = float(rz.get_meta("net_target_yaw", rz.rotation.y))
-				rz.global_position = rz.global_position.lerp(tpos, clampf(dt * 14.0, 0.0, 1.0))
-				rz.rotation.y = lerp_angle(rz.rotation.y, tyaw, clampf(dt * 14.0, 0.0, 1.0))
+				var nst: int = int(rz.get_meta("net_state", 0))
+				if rz.has_method("tick_remote_visuals"):
+					rz.tick_remote_visuals(dt, tpos, tyaw, nst)
+				else:
+					rz.global_position = rz.global_position.lerp(tpos, clampf(dt * 16.0, 0.0, 1.0))
+					rz.rotation.y = lerp_angle(rz.rotation.y, tyaw, clampf(dt * 16.0, 0.0, 1.0))
 
 	if p_downed and NetService.is_multiplayer_match() and not has_alive_teammate() and not _remote_players.is_empty():
 		player._finish_downed_death()
@@ -2947,7 +2992,7 @@ func _sync_multiplayer(dt: float) -> void:
 		return
 	_net_send_timer -= dt
 	if _net_send_timer <= 0.0 and is_instance_valid(player):
-		_net_send_timer = 0.065
+		_net_send_timer = 0.040
 		var ppos := player.global_position
 		NetService.send_ws({
 			"op": "player_state",
@@ -2973,22 +3018,26 @@ func _sync_multiplayer(dt: float) -> void:
 	if NetService.is_host():
 		_net_world_timer -= dt
 		if _net_world_timer <= 0.0:
-			_net_world_timer = 0.085
+			_net_world_timer = 0.050
 			var zarr: Array = []
 			for z in zombies_root.get_children():
 				if is_instance_valid(z) and not (z.has_method("is_dead") and z.is_dead()):
 					var zp := (z as Node3D).global_position
+					var zst := 1 if int(z.get("state")) == 6 else (2 if int(z.get("state")) == 4 else 0)
 					zarr.append({
 						"id": int(z.get_meta("net_id", 0)),
 						"t": str(z.zombie_type),
 						"x": snappedf(zp.x, 0.02), "y": snappedf(zp.y, 0.02), "z": snappedf(zp.z, 0.02),
 						"ry": snappedf((z as Node3D).rotation.y, 0.02),
 						"hp": snappedf(z.hp, 1.0),
+						"st": zst,
 					})
 			NetService.send_ws({
 				"op": "world_state",
 				"user": MarketService.get_username(),
 				"round": GameData.match_round,
+				"rem": maxi(0, zarr.size() + spawn_queue.size()),
+				"total": maxi(1, round_total),
 				"zones": unlocked_zones,
 				"zombies": zarr,
 			})
@@ -3005,6 +3054,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	if not _remote_players.has(uname):
 		var rp_node := Node3D.new()
 		rp_node.name = "Remote_" + uname
+		rp_node.set_meta("remote_username", uname)
 		rp_node.position = pos
 		var body_inst: Node3D = null
 		var anim_p: AnimationPlayer = null
@@ -3134,8 +3184,46 @@ func _on_net_peer_shot(uname: String, data: Dictionary) -> void:
 	if uname == MarketService.get_username():
 		return
 	var f_arr: Array = data.get("from", [0, 1.4, 0])
+	var t_arr: Array = data.get("to", f_arr)
 	var fpos := Vector3(float(f_arr[0]), float(f_arr[1]), float(f_arr[2]))
-	AudioSynth.play_3d("shot_rifle", fpos, 32.0, 0.06, 40)
+	var tpos := Vector3(float(t_arr[0]), float(t_arr[1]), float(t_arr[2]))
+	var wep_id := str(data.get("wep", "rifle"))
+	var wtype := str(GameData.WEAPONS.get(wep_id, {}).get("type", "rifle"))
+	var sfx_id := "shot_pistol" if wtype == "pistol" else ("shot_shotgun" if wtype == "shotgun" else ("shot_sniper" if wtype == "sniper" else "shot_rifle"))
+	AudioSynth.play_3d(sfx_id, fpos, 34.0, 0.06, 40)
+	var span := tpos - fpos
+	var dist := span.length()
+	if dist > 0.25:
+		if _remote_tracer_pool.is_empty():
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.025, 0.025, 1.0)
+			for _ti in 10:
+				var tm := MeshInstance3D.new()
+				tm.mesh = bm
+				var tmat := StandardMaterial3D.new()
+				tmat.albedo_color = Color("#fb923c")
+				tmat.emission_enabled = true
+				tmat.emission = Color("#fb923c")
+				tmat.emission_energy_multiplier = 3.2
+				tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				tm.material_override = tmat
+				tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tm.visible = false
+				add_child(tm)
+				_remote_tracer_pool.append(tm)
+		var tr_mi: MeshInstance3D = _remote_tracer_pool[_remote_tracer_idx]
+		_remote_tracer_idx = (_remote_tracer_idx + 1) % _remote_tracer_pool.size()
+		var tcol := Color(str(data.get("col", "#fb923c")))
+		if tr_mi.material_override is StandardMaterial3D:
+			var sm := tr_mi.material_override as StandardMaterial3D
+			sm.albedo_color = tcol
+			sm.emission = tcol
+		var mid := (fpos + tpos) * 0.5
+		tr_mi.global_position = mid
+		tr_mi.look_at(tpos, Vector3.UP if absf(span.normalized().y) < 0.96 else Vector3.RIGHT)
+		tr_mi.scale = Vector3(1.0, 1.0, minf(dist, 55.0))
+		tr_mi.visible = true
+		_remote_tracers.append({"node": tr_mi, "life": 0.065})
 
 func _on_net_revive(target_user: String, reviver: String) -> void:
 	if target_user == MarketService.get_username() and is_instance_valid(player) and player.has_method("revive_from_downed"):
@@ -3144,14 +3232,39 @@ func _on_net_revive(target_user: String, reviver: String) -> void:
 	elif _remote_players.has(target_user):
 		_remote_players[target_user]["downed"] = false
 
+func _on_net_zombie_died(z_id: int, _pos: Vector3) -> void:
+	if NetService.is_host():
+		return
+	var zn: CharacterBody3D = _remote_zombies.get(z_id, null)
+	if is_instance_valid(zn):
+		if zn.has_method("trigger_remote_death"):
+			zn.trigger_remote_death()
+		else:
+			zn.queue_free()
+	_remote_zombies.erase(z_id)
+
+func _on_net_player_damage(target_user: String, dmg: float, from_pos: Vector3) -> void:
+	if target_user == MarketService.get_username() and is_instance_valid(player) and player.has_method("take_player_damage"):
+		player.take_player_damage(clampf(dmg, 1.0, 150.0), from_pos)
+
+func _on_net_powerup(pid: String, _by_user: String) -> void:
+	if pid != "":
+		_activate_powerup(pid, true)
+
+var _last_net_rem: int = -1
+
 func _on_net_world_state(st: Dictionary) -> void:
 	if NetService.is_host():
 		return
 	var rnum := int(st.get("round", GameData.match_round))
 	var zlist: Array = st.get("zombies", [])
-	if rnum != GameData.match_round:
+	var rem_n := int(st.get("rem", zlist.size()))
+	var tot_n := maxi(1, int(st.get("total", maxi(rem_n, 1))))
+	if rnum != GameData.match_round or rem_n != _last_net_rem:
 		GameData.match_round = rnum
-		emit_signal("round_changed", rnum, zlist.size(), zlist.size())
+		_last_net_rem = rem_n
+		round_total = tot_n
+		emit_signal("round_changed", rnum, rem_n, tot_n)
 		if is_instance_valid(player):
 			player.emit_signal("stats_changed")
 	var zones: Dictionary = st.get("zones", {})
@@ -3166,10 +3279,12 @@ func _on_net_world_state(st: Dictionary) -> void:
 		seen_ids[zid] = true
 		var zpos := Vector3(float(zd.get("x", 0.0)), float(zd.get("y", 0.0)), float(zd.get("z", 0.0)))
 		var zry := float(zd.get("ry", 0.0))
+		var zst := int(zd.get("st", 0))
 		var znode: CharacterBody3D = _remote_zombies.get(zid, null)
 		if not is_instance_valid(znode):
 			znode = ZOMBIE_SCENE.instantiate()
 			znode.set_meta("net_id", zid)
+			znode.set_meta("is_remote_zombie", true)
 			zombies_root.add_child(znode)
 			znode.setup(str(zd.get("t", "normal")), GameData.match_round, player)
 			znode.set_physics_process(false)
@@ -3177,14 +3292,20 @@ func _on_net_world_state(st: Dictionary) -> void:
 			znode.rotation.y = zry
 			znode.reset_physics_interpolation()
 			_remote_zombies[zid] = znode
+		if znode.has_method("is_dead") and znode.is_dead():
+			continue
 		znode.set_meta("net_target_pos", zpos)
 		znode.set_meta("net_target_yaw", zry)
-		znode.hp = float(zd.get("hp", znode.hp))
+		znode.set_meta("net_state", zst)
+		znode.hp = minf(znode.hp, float(zd.get("hp", znode.hp)))
 	for old_id in _remote_zombies.keys():
 		if not seen_ids.has(old_id):
 			var oz: Node = _remote_zombies[old_id]
 			if is_instance_valid(oz):
-				oz.queue_free()
+				if oz.has_method("trigger_remote_death"):
+					oz.trigger_remote_death()
+				else:
+					oz.queue_free()
 			_remote_zombies.erase(old_id)
 
 func _unlock_zone_local(zone_name: String) -> void:
@@ -3200,8 +3321,9 @@ func _on_net_door_buy(zone_name: String) -> void:
 		_unlock_zone_local(zone_name)
 
 func _on_net_zombie_hit(z_idx: int, dmg: float, is_head: bool, effect: String, wep_id: String, _attacker_name: String) -> void:
-	var safe_dmg := clampf(dmg, 0.0, 2500.0)
+	var max_d := 999999.0 if float(active_powerups.get("insta_kill", 0.0)) > 0.0 else 25000.0
+	var safe_dmg := clampf(dmg, 0.0, max_d)
 	for z in zombies_root.get_children():
 		if is_instance_valid(z) and int(z.get_meta("net_id", -1)) == z_idx and z.has_method("apply_damage"):
-			z.apply_damage(safe_dmg, is_head, effect, player, wep_id)
+			z.apply_damage(safe_dmg, is_head, effect, null, wep_id)
 			break

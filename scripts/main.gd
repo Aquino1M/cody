@@ -422,7 +422,7 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		if in_match and not get_tree().paused and not gameover_overlay.visible and not shop_overlay.visible:
+		if in_match and not get_tree().paused and not pause_overlay.visible and not gameover_overlay.visible and not shop_overlay.visible:
 			_open_pause()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1066,10 +1066,19 @@ func _select_map(map_id: String) -> void:
 		_lobby_diorama.set_map_theme(map_id)
 
 func _open_pause() -> void:
-	get_tree().paused = true
+	var is_coop := NetService.is_multiplayer_match()
+	get_tree().paused = not is_coop
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	modal_backdrop.visible = true
 	pause_overlay.visible = true
+	var p_lbl := pause_overlay.find_child("Title", true, false) as Label
+	if p_lbl == null:
+		for ch in pause_overlay.find_children("*", "Label", true, false):
+			if ch is Label and ("PAUSAD" in (ch as Label).text or "ONLINE" in (ch as Label).text):
+				p_lbl = ch as Label
+				break
+	if p_lbl != null:
+		p_lbl.text = "MENU CO-OP (JOGO CONTINUA)" if is_coop else "JOGO PAUSADO"
 
 func _on_resume_pressed() -> void:
 	modal_backdrop.visible = false

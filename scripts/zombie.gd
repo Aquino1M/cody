@@ -97,6 +97,7 @@ var _stuck_ref_pos: Vector3 = Vector3.ZERO
 var _sidestep_dir: Vector3 = Vector3.ZERO
 var _sidestep_timer: float = 0.0
 var _groan_timer: float = 2.0
+var _retarget_timer: float = 0.0
 var is_last_enraged: bool = false
 var _scream_timer: float = 0.0
 
@@ -461,7 +462,10 @@ func _physics_process(delta: float) -> void:
 		if _death_timer < 0.90:
 			global_position.y -= dt * 1.25
 		if _death_timer <= 0.0:
-			deactivate_to_pool()
+			if has_meta("is_remote_zombie"):
+				queue_free()
+			else:
+				deactivate_to_pool()
 		return
 
 	attack_cooldown = maxf(0.0, attack_cooldown - dt)
@@ -632,6 +636,16 @@ func _process_chase(dt: float) -> void:
 			AudioSynth.play_zombie_scream()
 	if not is_on_floor():
 		velocity.y -= 20.0 * dt
+	# In Co-op on Host, dynamically target the nearest alive player (Host or any Guest)
+	if NetService.is_multiplayer_match() and NetService.is_host():
+		_retarget_timer -= dt
+		if _retarget_timer <= 0.0 or not is_instance_valid(target_player):
+			_retarget_timer = 0.45
+			var world_n := get_parent().get_parent() if get_parent() != null else null
+			if world_n != null and world_n.has_method("get_nearest_alive_player_node"):
+				var best_p: Node3D = world_n.get_nearest_alive_player_node(global_position)
+				if is_instance_valid(best_p):
+					target_player = best_p
 	if not is_instance_valid(target_player):
 		move_and_slide()
 		return
@@ -730,8 +744,17 @@ func _process_attack(dt: float) -> void:
 		if is_instance_valid(target_player):
 			var d := Vector2(target_player.global_position.x - global_position.x, target_player.global_position.z - global_position.z).length()
 			var dy := absf(target_player.global_position.y - global_position.y)
-			if d <= 1.95 and dy < 2.2 and target_player.has_method("take_player_damage"):
-				target_player.take_player_damage(damage, global_position)
+			if d <= 1.95 and dy < 2.2:
+				if target_player.has_method("take_player_damage"):
+					target_player.take_player_damage(damage, global_position)
+				elif target_player.has_meta("remote_username") and NetService.is_multiplayer_match() and NetService.is_host():
+					NetService.send_ws({
+						"op": "player_dmg",
+						"user": MarketService.get_username(),
+						"target": str(target_player.get_meta("remote_username")),
+						"dmg": damage,
+						"from": [snappedf(global_position.x, 0.02), snappedf(global_position.y, 0.02), snappedf(global_position.z, 0.02)],
+					})
 		_attack_phase = "recovery"
 		_attack_timer = 0.45
 	elif _attack_phase == "recovery" and _attack_timer <= 0.0:
@@ -798,8 +821,56 @@ func apply_damage(amount: float, is_headshot: bool, effect: String = "normal", a
 			anim_player.speed_scale = 1.15
 			anim_player.play(_death_anim, 0.08)
 		_death_timer = 3.2
+		if has_meta("is_remote_zombie"):
+			set_physics_process(true)
 		return true
 	return false
+
+func tick_remote_visuals(dt: float, tpos: Vector3, tyaw: float, net_st: int) -> void:
+	if _dead or state == State.DEAD:
+		return
+	var prev_pos := global_position
+	global_position = global_position.lerp(tpos, clampf(dt * 16.0, 0.0, 1.0))
+	rotation.y = lerp_angle(rotation.y, tyaw, clampf(dt * 16.0, 0.0, 1.0))
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - dt)
+		if _hit_flash_timer > 0.0:
+			_apply_zombie_tint(Color.WHITE, Color(1.0, 0.35, 0.2, 1.0), "flash")
+		elif _active_status_tint != "base":
+			_apply_zombie_tint(_type_tint, Color(0, 0, 0, 0), "base")
+	if net_st == 1:
+		if anim_player and _attack_anim != "" and (anim_player.current_animation != _attack_anim or not anim_player.is_playing()):
+			anim_player.active = true
+			anim_player.speed_scale = 1.15
+			anim_player.play(_attack_anim, 0.08)
+	else:
+		var moved_spd := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length() / maxf(0.001, dt)
+		_sync_move_anim(maxf(moved_spd, 1.0))
+
+func trigger_remote_death() -> void:
+	if _dead or state == State.DEAD:
+		return
+	_dead = true
+	hp = 0.0
+	state = State.DEAD
+	if is_instance_valid(body_col):
+		body_col.disabled = true
+	collision_layer = 0
+	collision_mask = 0
+	body_area.collision_layer = 0
+	head_area.collision_layer = 0
+	velocity = Vector3.ZERO
+	for em in _eye_meshes:
+		if is_instance_valid(em):
+			em.visible = false
+	_apply_zombie_tint(_type_tint, Color(0, 0, 0, 0), "base")
+	AudioSynth.play_zombie_hurt()
+	if anim_player and _death_anim != "":
+		anim_player.active = true
+		anim_player.speed_scale = 1.15
+		anim_player.play(_death_anim, 0.08)
+	_death_timer = 3.2
+	set_physics_process(true)
 
 func _chain_lightning(chain_dmg: float) -> void:
 	if get_parent() == null:
