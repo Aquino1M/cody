@@ -725,7 +725,7 @@ func _init_aaa_main_menu() -> void:
 		_online_mode_btn = Button.new()
 		_online_mode_btn.name = "OnlineModeBtn"
 		_online_mode_btn.text = "MULTIPLAYER ONLINE"
-		_online_mode_btn.tooltip_text = "Conta Supabase obrigatória: Co-op Online, Mercado P2P e Passe de Batalha."
+		_online_mode_btn.tooltip_text = "Conta obrigatória (LOBBY 01 SERVIDOR): Co-op Online, Mercado P2P e Passe de Batalha."
 		_online_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_online_mode_btn.custom_minimum_size = Vector2(0, 44)
 		_online_mode_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1695,6 +1695,7 @@ func _open_rooms_view() -> void:
 		await NetService.poll_current_room()
 	else:
 		await NetService.fetch_rooms()
+	await NetService.measure_ping()
 	if rooms_overlay.visible:
 		_last_lobby_sig = JSON.stringify(NetService.current_room)
 		_render_rooms()
@@ -2131,7 +2132,7 @@ func _on_progression_pressed() -> void:
 	if not MarketService.is_logged_in():
 		progression_overlay.visible = false
 		_auth_after_target = "progression"
-		_open_auth_modal("Acesso bloqueado: faça login na sua conta Supabase para acessar o Passe de Batalha e Missões.", true)
+		_open_auth_modal("Acesso bloqueado: faça login na sua conta para acessar o Passe de Batalha e Missões.", true)
 		return
 	_set_menu_active(false)
 	shop_overlay.visible = false

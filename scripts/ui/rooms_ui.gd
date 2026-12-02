@@ -154,13 +154,14 @@ static func build_rooms_view(
 	title_vb.add_child(title)
 
 	var sub_t := Label.new()
-	var srv_tag := ("SERVIDOR HTTP + WS (%dms)" % NetService.lobby_ping_ms) if MarketService.server_mode == "online_http" else "REDE LOCAL COMPARTILHADA"
-	sub_t.text = "REDE TÁTICA DO ESQUADRÃO • GRUPO 935 • %s" % srv_tag
+	var ping_ms := int(NetService.lobby_ping_ms)
+	var ping_tag := (" • PING %d ms" % ping_ms) if ping_ms > 0 else " • PING -- ms"
+	sub_t.text = "REDE TÁTICA DO ESQUADRÃO • GRUPO 935 • LOBBY 01 SERVIDOR%s" % ping_tag
 	sub_t.add_theme_font_size_override("font_size", 11)
 	sub_t.add_theme_color_override("font_color", Color("#FF6A00"))
 	title_vb.add_child(sub_t)
 
-	# Operator Compact Pill
+	# Server Ping + Operator Compact Pill
 	var op_pill := PanelContainer.new()
 	op_pill.add_theme_stylebox_override("panel", _sb(Color(0.06, 0.08, 0.11, 0.90), Color(1, 1, 1, 0.16), 2, 1, 2, 10, 5))
 	top.add_child(op_pill)
@@ -170,11 +171,11 @@ static func build_rooms_view(
 	var dot := ColorRect.new()
 	dot.custom_minimum_size = Vector2(7, 7)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.color = Color("#22C55E") if MarketService.server_mode == "online_http" else Color("#F59E0B")
+	dot.color = Color("#22C55E") if (ping_ms <= 0 or ping_ms < 75) else (Color("#FACC15") if ping_ms < 150 else Color("#F87171"))
 	op_hb.add_child(dot)
 	var user_lbl := Label.new()
-	var mode_txt := "ONLINE" if MarketService.server_mode == "online_http" else "LOCAL"
-	user_lbl.text = "%s • @%s" % [mode_txt, MarketService.get_display_name()]
+	var ping_pill_txt := ("%d ms" % ping_ms) if ping_ms > 0 else "-- ms"
+	user_lbl.text = "LOBBY 01 SERVIDOR • %s • @%s" % [ping_pill_txt, MarketService.get_display_name()]
 	user_lbl.add_theme_font_size_override("font_size", 12)
 	user_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 	op_hb.add_child(user_lbl)

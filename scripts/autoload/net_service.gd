@@ -23,10 +23,16 @@ func measure_ping() -> void:
 	if not MarketService.is_logged_in() and not is_multiplayer_match():
 		return
 	_ping_busy = true
+	var req := HTTPRequest.new()
+	req.timeout = 4.0
+	add_child(req)
 	var t0 := Time.get_ticks_msec()
-	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/ping", {}, _can_probe_http())
-	if not bool(resp.get("_offline", false)):
-		lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+	var err := req.request(MarketService.BASE_URL + "/api/ping", [], HTTPClient.METHOD_GET)
+	if err == OK:
+		var res: Array = await req.request_completed
+		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) > 0:
+			lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+	req.queue_free()
 	_ping_busy = false
 var _ws: WebSocketPeer = null
 var _ws_hello_sent: bool = false
