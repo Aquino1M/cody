@@ -242,9 +242,11 @@ func award_match_completion(final_round: int, kills: int, headshots: int) -> Dic
 	var p := ensure_initialized()
 	var r := maxi(1, final_round)
 	if r <= 1 and kills < 5:
-		return {"xp": 0, "bp_xp": 0, "coins": 0, "leveled_up": false}
+		return {"xp": 0, "round_xp": 0, "kills_xp": 0, "hs_xp": 0, "combat_xp": 0, "bp_xp": 0, "coins": 0, "leveled_up": false}
 	var round_xp := r * 35 + maxi(0, r - 5) * 20
-	var combat_xp := mini(kills, 200) * 3 + mini(headshots, 100) * 2
+	var kills_xp := mini(kills, 200) * 3
+	var hs_xp := mini(headshots, 100) * 2
+	var combat_xp := kills_xp + hs_xp
 	var total_xp := round_xp + combat_xp
 	var bp_xp_gain := int(round(float(total_xp) * 0.75))
 	var coins_gain := mini(120, r * 4 + int(kills / 12))
@@ -255,6 +257,10 @@ func award_match_completion(final_round: int, kills: int, headshots: int) -> Dic
 	var new_lvl := int(GameData.save_data.get("level", 1))
 	return {
 		"xp": total_xp,
+		"round_xp": round_xp,
+		"kills_xp": kills_xp,
+		"hs_xp": hs_xp,
+		"combat_xp": combat_xp,
 		"bp_xp": bp_xp_gain,
 		"coins": coins_gain,
 		"leveled_up": new_lvl > prev_lvl,

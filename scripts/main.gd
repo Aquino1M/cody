@@ -938,6 +938,7 @@ func _on_play_pressed() -> void:
 	var ltitle := get_node_or_null("LoadingOverlay/CenterVBox/LoadingTitle") as Label
 	if ltitle:
 		ltitle.text = str(map_cfg["name"])
+	_ensure_loading_warzone_briefing()
 	if DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	await get_tree().process_frame
@@ -1078,12 +1079,157 @@ func _select_map(map_id: String) -> void:
 	if is_instance_valid(_lobby_diorama):
 		_lobby_diorama.set_map_theme(map_id)
 
+func _ensure_loading_warzone_briefing() -> void:
+	var cv := get_node_or_null("LoadingOverlay/CenterVBox") as VBoxContainer
+	if cv == null:
+		return
+	var brief := cv.get_node_or_null("WarzoneBriefing") as VBoxContainer
+	if brief == null:
+		brief = VBoxContainer.new()
+		brief.name = "WarzoneBriefing"
+		brief.add_theme_constant_override("separation", 6)
+		var sub := Label.new()
+		sub.name = "BriefSub"
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.add_theme_font_size_override("font_size", 12)
+		sub.add_theme_color_override("font_color", Color("#94A3B8"))
+		brief.add_child(sub)
+		var strip := Label.new()
+		strip.name = "BriefPillars"
+		strip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		strip.add_theme_font_size_override("font_size", 12)
+		strip.add_theme_color_override("font_color", Color("#F5C451"))
+		strip.text = "1. SAQUEAR & COMPRAR   •   2. MELHORAR (PACK-A-PUNCH)   •   3. SOBREVIVER"
+		brief.add_child(strip)
+		cv.add_child(brief)
+		cv.move_child(brief, 1)
+	var sub_lbl := brief.get_node_or_null("BriefSub") as Label
+	if sub_lbl:
+		var map_cfg: Dictionary = GameData.MAPS.get(GameData.selected_map_id, {})
+		sub_lbl.text = "OPERAÇÃO TÁTICA // %s" % str(map_cfg.get("subtitle", "SOBREVIVÊNCIA ZOMBIE")).to_upper()
+
+func _refresh_pause_challenges() -> void:
+	var vb := pause_overlay.get_node_or_null("VBox") as VBoxContainer
+	if vb == null:
+		return
+	pause_overlay.offset_left = -275.0
+	pause_overlay.offset_right = 275.0
+	pause_overlay.offset_top = -235.0
+	pause_overlay.offset_bottom = 235.0
+	var box := vb.get_node_or_null("WarzonePauseChallenges") as PanelContainer
+	if box == null:
+		box = PanelContainer.new()
+		box.name = "WarzonePauseChallenges"
+		box.add_theme_stylebox_override("panel", CrateStoreUI._panel_style(Color("#0D131D"), Color("#2A3648"), 1, 4, 10, 8))
+		var inner := VBoxContainer.new()
+		inner.name = "Inner"
+		inner.add_theme_constant_override("separation", 5)
+		box.add_child(inner)
+		vb.add_child(box)
+		vb.move_child(box, 1)
+	var inner_vb := box.get_node_or_null("Inner") as VBoxContainer
+	if inner_vb == null:
+		return
+	for ch in inner_vb.get_children():
+		ch.queue_free()
+	var hdr := Label.new()
+	hdr.text = "DESAFIOS DIÁRIOS DA OPERAÇÃO  •  ROUND %d  •  %d ABATES" % [GameData.match_round, GameData.match_kills]
+	hdr.add_theme_font_size_override("font_size", 11)
+	hdr.add_theme_color_override("font_color", Color("#F5C451"))
+	inner_vb.add_child(hdr)
+	var missions := ProgressionService.get_missions_for_period("daily")
+	for i in mini(3, missions.size()):
+		var m: Dictionary = missions[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		inner_vb.add_child(row)
+		var lbl := Label.new()
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.text = str(m.get("title", ""))
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color("#4ADE80") if bool(m.get("completed", false)) else Color("#CBD5E1"))
+		row.add_child(lbl)
+		var prog := Label.new()
+		prog.text = "%d/%d" % [int(m.get("cur", 0)), int(m.get("target", 1))]
+		prog.add_theme_font_size_override("font_size", 11)
+		prog.add_theme_color_override("font_color", Color("#38BDF8") if bool(m.get("completed", false)) else Color("#94A3B8"))
+		row.add_child(prog)
+
+func _render_gameover_warzone_aar(final_round: int, kills: int, hs: int, rew: Dictionary) -> void:
+	var vb := gameover_overlay.get_node_or_null("VBox") as VBoxContainer
+	if vb == null:
+		return
+	gameover_overlay.offset_left = -335.0
+	gameover_overlay.offset_right = 335.0
+	gameover_overlay.offset_top = -270.0
+	gameover_overlay.offset_bottom = 270.0
+	var aar := vb.get_node_or_null("WarzoneAARPanel") as PanelContainer
+	if aar == null:
+		aar = PanelContainer.new()
+		aar.name = "WarzoneAARPanel"
+		aar.add_theme_stylebox_override("panel", CrateStoreUI._panel_style(Color("#0D131D"), Color("#2E3B4E"), 1, 4, 12, 10))
+		var inner := VBoxContainer.new()
+		inner.name = "Inner"
+		inner.add_theme_constant_override("separation", 6)
+		aar.add_child(inner)
+		vb.add_child(aar)
+		vb.move_child(aar, 1)
+	var inner_vb := aar.get_node_or_null("Inner") as VBoxContainer
+	if inner_vb == null:
+		return
+	for ch in inner_vb.get_children():
+		ch.queue_free()
+	var total_xp := int(rew.get("xp", 0))
+	var xp_hdr := Label.new()
+	xp_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_hdr.text = "TOTAL DA OPERAÇÃO: +%d XP" % total_xp
+	xp_hdr.add_theme_font_size_override("font_size", 24)
+	xp_hdr.add_theme_color_override("font_color", Color("#38BDF8") if total_xp > 0 else Color("#94A3B8"))
+	inner_vb.add_child(xp_hdr)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 3)
+	inner_vb.add_child(grid)
+	var rows := [
+		["BÔNUS DE ROUND (R%d)" % final_round, "+%d XP" % int(rew.get("round_xp", 0))],
+		["BÔNUS DE ABATES (%d)" % kills, "+%d XP" % int(rew.get("kills_xp", 0))],
+		["BÔNUS DE HEADSHOT (%d)" % hs, "+%d XP" % int(rew.get("hs_xp", 0))],
+		["PASSE DE BATALHA", "+%d XP" % int(rew.get("bp_xp", 0))],
+		["MOEDAS GANHAS", "+%d" % int(rew.get("coins", 0))],
+		["PATENTE ATUAL", "NV %d%s" % [int(GameData.save_data["level"]), "  [SUBIU!]" if bool(rew.get("leveled_up", false)) else ""]],
+	]
+	for r_item in rows:
+		var k_lbl := Label.new()
+		k_lbl.text = str(r_item[0])
+		k_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		k_lbl.add_theme_font_size_override("font_size", 12)
+		k_lbl.add_theme_color_override("font_color", Color("#94A3B8"))
+		grid.add_child(k_lbl)
+		var v_lbl := Label.new()
+		v_lbl.text = str(r_item[1])
+		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		v_lbl.add_theme_font_size_override("font_size", 12)
+		v_lbl.add_theme_color_override("font_color", Color("#F5C451") if "SUBIU" in str(r_item[1]) or "MOEDAS" in str(r_item[0]) else Color("#E2E8F0"))
+		grid.add_child(v_lbl)
+	var lvl := int(GameData.save_data["level"])
+	var cur_xp := int(GameData.save_data.get("xp", 0))
+	var req_xp := maxi(1, 100 + lvl * 50)
+	var pb := ProgressBar.new()
+	pb.custom_minimum_size = Vector2(0, 8)
+	pb.min_value = 0.0
+	pb.max_value = float(req_xp)
+	pb.value = float(cur_xp)
+	pb.show_percentage = false
+	inner_vb.add_child(pb)
+
 func _open_pause() -> void:
 	var is_coop := NetService.is_multiplayer_match()
 	get_tree().paused = not is_coop
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	modal_backdrop.visible = true
 	pause_overlay.visible = true
+	_refresh_pause_challenges()
 	var p_lbl := pause_overlay.find_child("Title", true, false) as Label
 	if p_lbl == null:
 		for ch in pause_overlay.find_children("*", "Label", true, false):
@@ -1118,6 +1264,7 @@ func _on_game_over(final_round: int, kills: int) -> void:
 	var hs := GameData.match_headshots
 	var hs_pct := int(round((float(hs) / maxf(1.0, float(kills))) * 100.0)) if kills > 0 else 0
 	var rew := ProgressionService.award_match_completion(final_round, kills, hs)
+	_render_gameover_warzone_aar(final_round, kills, hs, rew)
 	var rew_txt := ""
 	if int(rew.get("xp", 0)) > 0:
 		rew_txt = "\nRECOMPENSA: +%d XP  •  +%d XP PASSE  •  +%d MOEDAS" % [int(rew["xp"]), int(rew["bp_xp"]), int(rew["coins"])]

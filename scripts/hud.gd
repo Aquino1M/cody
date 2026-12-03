@@ -85,6 +85,11 @@ var _hit_dash_ctrl: Control = null
 var _low_ammo_hint: PanelContainer = null
 
 var _compass_ctrl: Control = null
+var _compass_poi_lbl: Label = null
+var _unlock_banner: PanelContainer = null
+var _unlock_title_lbl: Label = null
+var _unlock_sub_lbl: Label = null
+var _unlock_banner_timer: float = 0.0
 var _fps_lbl: Label = null
 var _ping_lbl: Label = null
 var _ping_probe_timer: float = 0.2
@@ -999,6 +1004,64 @@ func _setup_compass_and_telemetry() -> void:
 	_compass_ctrl.offset_bottom = 58.0
 	hud_motion_root.add_child(_compass_ctrl)
 
+	_compass_poi_lbl = Label.new()
+	_compass_poi_lbl.anchor_left = 0.5
+	_compass_poi_lbl.anchor_right = 0.5
+	_compass_poi_lbl.offset_left = -220.0
+	_compass_poi_lbl.offset_top = 58.0
+	_compass_poi_lbl.offset_right = 220.0
+	_compass_poi_lbl.offset_bottom = 76.0
+	_compass_poi_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_compass_poi_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compass_poi_lbl.add_theme_font_size_override("font_size", 11)
+	_compass_poi_lbl.add_theme_color_override("font_color", Color("#F5C451"))
+	_compass_poi_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.90))
+	_compass_poi_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	var poi_map := {
+		"hospital": "ALA 935 // HOSPITAL ABANDONADO",
+		"escola": "CAMPUS // ESCOLA ABANDONADA",
+		"tacos": "DEPOT 9 // PÁTIO FERROVIÁRIO",
+		"metro": "SUBSOLO // ESTAÇÃO METRÔ PSX",
+	}
+	_compass_poi_lbl.text = str(poi_map.get(GameData.selected_map_id, "ZONA DE COMBATE"))
+	hud_motion_root.add_child(_compass_poi_lbl)
+
+	_unlock_banner = PanelContainer.new()
+	_unlock_banner.anchor_left = 0.5
+	_unlock_banner.anchor_right = 0.5
+	_unlock_banner.offset_left = -210.0
+	_unlock_banner.offset_top = 84.0
+	_unlock_banner.offset_right = 210.0
+	_unlock_banner.offset_bottom = 136.0
+	_unlock_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_unlock_banner.visible = false
+	var usb := StyleBoxFlat.new()
+	usb.bg_color = Color(0.07, 0.09, 0.13, 0.92)
+	usb.border_color = Color("#F5C451")
+	usb.set_border_width_all(1)
+	usb.border_width_top = 3
+	usb.set_corner_radius_all(3)
+	usb.content_margin_left = 14.0
+	usb.content_margin_right = 14.0
+	usb.content_margin_top = 6.0
+	usb.content_margin_bottom = 6.0
+	_unlock_banner.add_theme_stylebox_override("panel", usb)
+	var uvb := VBoxContainer.new()
+	uvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	uvb.add_theme_constant_override("separation", 2)
+	_unlock_banner.add_child(uvb)
+	_unlock_title_lbl = Label.new()
+	_unlock_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlock_title_lbl.add_theme_font_size_override("font_size", 14)
+	_unlock_title_lbl.add_theme_color_override("font_color", Color("#F5C451"))
+	uvb.add_child(_unlock_title_lbl)
+	_unlock_sub_lbl = Label.new()
+	_unlock_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlock_sub_lbl.add_theme_font_size_override("font_size", 11)
+	_unlock_sub_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+	uvb.add_child(_unlock_sub_lbl)
+	hud_motion_root.add_child(_unlock_banner)
+
 	_downed_pill = PanelContainer.new()
 	_downed_pill.anchor_left = 0.5
 	_downed_pill.anchor_right = 0.5
@@ -1583,6 +1646,11 @@ func _update_timers_and_vfx(dt: float) -> void:
 		_toast_timer -= dt
 		if _toast_timer <= 0.0:
 			toast_lbl.visible = false
+	if _unlock_banner_timer > 0.0 and is_instance_valid(_unlock_banner):
+		_unlock_banner_timer -= dt
+		_unlock_banner.modulate.a = clampf(_unlock_banner_timer * 1.4, 0.0, 1.0)
+		if _unlock_banner_timer <= 0.0:
+			_unlock_banner.visible = false
 	if _hit_timer > 0.0:
 		_hit_timer -= dt
 		if is_instance_valid(_hit_dash_ctrl):
@@ -2521,8 +2589,20 @@ func _refresh_scoreboard() -> void:
 				vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			grid.add_child(vl)
 
+func show_warzone_unlock_banner(title: String, subtitle: String) -> void:
+	if not is_instance_valid(_unlock_banner):
+		return
+	_unlock_title_lbl.text = title.to_upper()
+	_unlock_sub_lbl.text = subtitle
+	_unlock_banner.visible = true
+	_unlock_banner.modulate.a = 1.0
+	_unlock_banner_timer = 3.2
+
 func _on_message(text: String, color: Color) -> void:
 	var clean := _sanitize_hud_text(text)
+	if "PACK-A-PUNCH" in clean.to_upper() or "SUBIU DE NÍVEL" in clean.to_upper() or "DESBLOQUEAD" in clean.to_upper():
+		show_warzone_unlock_banner("MELHORIA // DESBLOQUEIO", clean)
+		return
 	toast_lbl.text = clean
 	toast_lbl.modulate = color
 	toast_lbl.visible = clean != ""

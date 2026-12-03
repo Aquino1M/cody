@@ -10,9 +10,11 @@ static func _weapon_stat_bars(wep_id: String, skin_id: String) -> Array:
 	var rate := float(w["rate"]) * float(sk.get("rate_mult", 1.0))
 	var spread := float(w["spread"])
 	var mob := clampf(95.0 - float(w["length"]) * 38.0 + float(sk.get("speed_bonus", 0.0)) * 120.0, 28.0, 99.0)
+	var rng := clampf(38.0 + float(w["length"]) * 62.0 - spread * 240.0 + float(sk.get("dmg_mult", 1.0) - 1.0) * 25.0, 22.0, 98.0)
 	return [
 		["DANO", clampi(int(round(dmg * 0.68)), 18, 100)],
 		["VEL. DISPARO", clampi(int(round(rate * 6.8)), 14, 100)],
+		["ALCANCE", clampi(int(round(rng)), 22, 100)],
 		["PRECISÃO", clampi(int(round((1.0 - clampf(spread / 0.075, 0.0, 0.92)) * 100.0)), 18, 100)],
 		["MOBILIDADE", clampi(int(round(mob)), 20, 100)],
 	]

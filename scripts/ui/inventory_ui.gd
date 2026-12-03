@@ -707,7 +707,7 @@ static func _build_center_stage_panel(
 
 	var new_stats: Array = EquipmentUI._weapon_stat_bars(sel_wid, preview_sid)
 	var base_stats: Array = EquipmentUI._weapon_stat_bars(sel_wid, "standard")
-	var prev_vals: Array = state.get("_prev_stat_vals", [50, 50, 50, 50])
+	var prev_vals: Array = state.get("_prev_stat_vals", [50, 50, 50, 50, 50])
 	var next_vals: Array = []
 
 	for i in new_stats.size():
@@ -759,11 +759,18 @@ static func _build_center_stage_panel(
 		var vl := Label.new()
 		vl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var delta_v := target_v - base_v
-		vl.text = "%d (+%d)" % [target_v, delta_v] if delta_v > 0 else ("%d" % target_v)
+		if delta_v > 0:
+			vl.text = "%d (+%d)" % [target_v, delta_v]
+			vl.add_theme_color_override("font_color", Color("#4ADE80"))
+		elif delta_v < 0:
+			vl.text = "%d (%d)" % [target_v, delta_v]
+			vl.add_theme_color_override("font_color", Color("#F87171"))
+		else:
+			vl.text = "%d" % target_v
+			vl.add_theme_color_override("font_color", Color("#E2E8F0"))
 		vl.custom_minimum_size = Vector2(44, 0)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.add_theme_font_size_override("font_size", 9)
-		vl.add_theme_color_override("font_color", Color("#4ADE80") if delta_v > 0 else Color("#E2E8F0"))
 		s_cell.add_child(vl)
 
 	state["_prev_stat_vals"] = next_vals
