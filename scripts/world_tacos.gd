@@ -265,8 +265,8 @@ func _build_map_environment() -> void:
 	_add_depot_ramp({"x0": -26.0, "x1": 30.0, "zTop": -40.7, "zBot": -39.4, "yTop": 0.22, "yBot": 0.0, "s": "dirt"})
 	_add_depot_ramp({"x0": -26.0, "x1": 30.0, "zTop": -49.3, "zBot": -50.6, "yTop": 0.22, "yBot": 0.0, "s": "dirt"})
 
-	# 5. Build all 12 reflective dusk rain puddles + register water puddle zones for footsteps/impacts
-	_spawn_water_puddles(lj.get("puddles", []))
+	# 5. Water puddles removed for maximum FPS and clean floor visibility
+	# _spawn_water_puddles(lj.get("puddles", []))
 
 	# 6. Place AAA Duskline Tactical Gunsmith Workbench (depot9_station.glb) inside Warehouse
 	_spawn_duskline_workbench(Vector3(-7.6, 0.396, 12.6), PI)
