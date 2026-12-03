@@ -2,6 +2,7 @@ class_name ZombieMapBase
 extends Node3D
 
 signal round_changed(round_num: int, remaining: int, total: int)
+signal wave_intermission(cleared_round: int, seconds_left: float)
 signal powerup_changed(active_map: Dictionary)
 signal game_over_triggered(final_round: int, total_kills: int)
 signal nuke_triggered
@@ -1706,9 +1707,10 @@ func _process(delta: float) -> void:
 			if next_round_timer <= 0.0:
 				next_round_timer = 5.5
 				AudioSynth.play_round_bell(false)
-				player.emit_signal("game_message", "ROUND CONCLUÍDO! PRÓXIMO EM 5s", Color("#22c55e"))
+				emit_signal("wave_intermission", GameData.match_round, next_round_timer)
 			else:
 				next_round_timer -= dt
+				emit_signal("wave_intermission", GameData.match_round, maxf(0.0, next_round_timer))
 				if next_round_timer <= 0.0:
 					ProgressionService.record_round_cleared()
 					if player._is_dead:

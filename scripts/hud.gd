@@ -102,7 +102,12 @@ var _zombie_skull_icon: TacticalIconScript = null
 var _round_banner_panel: VBoxContainer = null
 var _round_banner_lbl: Label = null
 var _round_banner_sub: Label = null
+var _round_banner_detail: Label = null
+var _round_banner_threat: Label = null
 var _round_banner_rule: ColorRect = null
+var _next_wave_box: VBoxContainer = null
+var _next_wave_num: Label = null
+var _intermission_active: bool = false
 
 var _revive_lbl: Label = null
 var _revive_bar: ProgressBar = null
@@ -815,46 +820,98 @@ func _setup_round_cluster() -> void:
 	sr.add_child(_zombie_skull_icon)
 	sr.move_child(_zombie_skull_icon, 0)
 
-	# Sleek CoD Cold War Top-Center Round Transition Banner
+	# Duskline AAA 2-Stage Cinematic Wave Transition Banner (Stage 1: ÁREA LIMPA + Countdown | Stage 2: ONDA XX + Tactical Title)
 	_round_banner_panel = VBoxContainer.new()
 	_round_banner_panel.anchor_left = 0.5
 	_round_banner_panel.anchor_right = 0.5
-	_round_banner_panel.anchor_top = 0.13
-	_round_banner_panel.anchor_bottom = 0.13
-	_round_banner_panel.offset_left = -260.0
-	_round_banner_panel.offset_right = 260.0
-	_round_banner_panel.offset_top = -30.0
-	_round_banner_panel.offset_bottom = 44.0
+	_round_banner_panel.anchor_top = 0.14
+	_round_banner_panel.anchor_bottom = 0.14
+	_round_banner_panel.offset_left = -420.0
+	_round_banner_panel.offset_right = 420.0
+	_round_banner_panel.offset_top = -36.0
+	_round_banner_panel.offset_bottom = 136.0
 	_round_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_round_banner_panel.alignment = BoxContainer.ALIGNMENT_CENTER
-	_round_banner_panel.add_theme_constant_override("separation", 4)
+	_round_banner_panel.add_theme_constant_override("separation", 5)
 	_round_banner_panel.visible = false
 	add_child(_round_banner_panel)
 
 	_round_banner_sub = Label.new()
 	_round_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_round_banner_sub.add_theme_font_size_override("font_size", 12)
-	_round_banner_sub.add_theme_color_override("font_color", Color("#E2E8F0"))
-	_round_banner_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_round_banner_sub.add_theme_font_size_override("font_size", 13)
+	_round_banner_sub.add_theme_color_override("font_color", Color("#F5C451"))
+	_round_banner_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.90))
 	_round_banner_sub.add_theme_constant_override("shadow_offset_x", 1)
 	_round_banner_sub.add_theme_constant_override("shadow_offset_y", 2)
 	_round_banner_panel.add_child(_round_banner_sub)
 
 	_round_banner_lbl = Label.new()
 	_round_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_round_banner_lbl.add_theme_font_size_override("font_size", 32)
-	_round_banner_lbl.add_theme_color_override("font_color", Color("#D91E1E"))
-	_round_banner_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.90))
+	_round_banner_lbl.add_theme_font_size_override("font_size", 54)
+	_round_banner_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_round_banner_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.92))
 	_round_banner_lbl.add_theme_constant_override("shadow_offset_x", 2)
-	_round_banner_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	_round_banner_lbl.add_theme_constant_override("shadow_offset_y", 4)
 	_round_banner_panel.add_child(_round_banner_lbl)
 
 	_round_banner_rule = ColorRect.new()
-	_round_banner_rule.custom_minimum_size = Vector2(220, 2)
+	_round_banner_rule.custom_minimum_size = Vector2(360, 1)
 	_round_banner_rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_round_banner_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_round_banner_rule.color = Color("#D91E1E")
+	_round_banner_rule.color = Color(0.96, 0.77, 0.32, 0.65)
 	_round_banner_panel.add_child(_round_banner_rule)
+
+	_round_banner_detail = Label.new()
+	_round_banner_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_banner_detail.add_theme_font_size_override("font_size", 15)
+	_round_banner_detail.add_theme_color_override("font_color", Color("#E2E8F0"))
+	_round_banner_detail.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.88))
+	_round_banner_detail.add_theme_constant_override("shadow_offset_x", 1)
+	_round_banner_detail.add_theme_constant_override("shadow_offset_y", 2)
+	_round_banner_panel.add_child(_round_banner_detail)
+
+	_round_banner_threat = Label.new()
+	_round_banner_threat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_banner_threat.add_theme_font_size_override("font_size", 12)
+	_round_banner_threat.add_theme_color_override("font_color", Color("#F5C451"))
+	_round_banner_threat.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.88))
+	_round_banner_threat.add_theme_constant_override("shadow_offset_x", 1)
+	_round_banner_threat.add_theme_constant_override("shadow_offset_y", 1)
+	_round_banner_panel.add_child(_round_banner_threat)
+
+	# Duskline Lower-Center Intermission Countdown ("PRÓXIMA ONDA / 05..01")
+	_next_wave_box = VBoxContainer.new()
+	_next_wave_box.anchor_left = 0.5
+	_next_wave_box.anchor_right = 0.5
+	_next_wave_box.anchor_top = 0.65
+	_next_wave_box.anchor_bottom = 0.65
+	_next_wave_box.offset_left = -140.0
+	_next_wave_box.offset_right = 140.0
+	_next_wave_box.offset_top = -30.0
+	_next_wave_box.offset_bottom = 44.0
+	_next_wave_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_next_wave_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_next_wave_box.add_theme_constant_override("separation", 2)
+	_next_wave_box.visible = false
+	add_child(_next_wave_box)
+	var nw_lbl := Label.new()
+	nw_lbl.text = "P R Ó X I M A   O N D A"
+	nw_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nw_lbl.add_theme_font_size_override("font_size", 11)
+	nw_lbl.add_theme_color_override("font_color", Color("#CBD5E1"))
+	nw_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.90))
+	nw_lbl.add_theme_constant_override("shadow_offset_x", 1)
+	nw_lbl.add_theme_constant_override("shadow_offset_y", 1)
+	_next_wave_box.add_child(nw_lbl)
+	_next_wave_num = Label.new()
+	_next_wave_num.text = "05"
+	_next_wave_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_next_wave_num.add_theme_font_size_override("font_size", 38)
+	_next_wave_num.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_next_wave_num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.92))
+	_next_wave_num.add_theme_constant_override("shadow_offset_x", 2)
+	_next_wave_num.add_theme_constant_override("shadow_offset_y", 3)
+	_next_wave_box.add_child(_next_wave_num)
 
 func _setup_weapon_cluster() -> void:
 	if is_instance_valid(bottom_right_corner):
@@ -1419,6 +1476,8 @@ func bind_to(world: Node, player: Node) -> void:
 	if player.has_signal("directional_damage"):
 		player.directional_damage.connect(_on_directional_damage)
 	world.round_changed.connect(_on_round_changed)
+	if world.has_signal("wave_intermission"):
+		world.wave_intermission.connect(_on_wave_intermission)
 	world.powerup_changed.connect(_on_powerups)
 	if world.has_signal("nuke_triggered"):
 		world.nuke_triggered.connect(_on_nuke)
@@ -1528,7 +1587,7 @@ func _update_timers_and_vfx(dt: float) -> void:
 	if _nuke_alpha > 0.0 and is_instance_valid(_nuke_flash):
 		_nuke_alpha = maxf(0.0, _nuke_alpha - dt * 1.45)
 		_nuke_flash.color = Color(1.0, 0.98, 0.85, _nuke_alpha)
-	if _round_banner_timer > 0.0 and is_instance_valid(_round_banner_panel):
+	if not _intermission_active and _round_banner_timer > 0.0 and is_instance_valid(_round_banner_panel):
 		_round_banner_timer -= dt
 		_round_banner_panel.modulate.a = clampf(_round_banner_timer * 1.15, 0.0, 1.0)
 		if _round_banner_timer <= 0.0:
@@ -1893,7 +1952,47 @@ func _refresh_player(player: Node) -> void:
 		_last_icon_key = icon_key
 		Preview3DService.bind_weapon_3d(weapon_icon, wep_id, skin_id)
 
-func _on_round_changed(round_num: int, remaining: int, _total: int) -> void:
+func _on_wave_intermission(cleared_round: int, sec_left: float) -> void:
+	if not is_instance_valid(_round_banner_panel):
+		return
+	if sec_left <= 0.05:
+		_intermission_active = false
+		if is_instance_valid(_next_wave_box):
+			_next_wave_box.visible = false
+		return
+	_intermission_active = true
+	_round_banner_sub.text = "Á R E A   L I M P A"
+	_round_banner_sub.add_theme_color_override("font_color", Color("#F5C451"))
+	_round_banner_lbl.text = "O N D A  %d  M A N T I D A" % cleared_round
+	_round_banner_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	_round_banner_rule.color = Color(0.96, 0.77, 0.32, 0.65)
+	if is_instance_valid(_round_banner_detail):
+		_round_banner_detail.text = "+20 HP RECUPERADO  •  RECARREGUE E REFORCE AS JANELAS"
+		_round_banner_detail.visible = true
+	if is_instance_valid(_round_banner_threat):
+		_round_banner_threat.visible = false
+	_round_banner_panel.visible = true
+	_round_banner_panel.modulate.a = clampf(sec_left * 1.5, 0.0, 1.0)
+	if is_instance_valid(_next_wave_box) and is_instance_valid(_next_wave_num):
+		_next_wave_box.visible = true
+		_next_wave_num.text = "%02d" % maxi(1, int(ceil(sec_left)))
+
+func _get_duskline_wave_meta(round_num: int) -> Dictionary:
+	var presets := [
+		{"title": "P R I M E I R O   C O N T A T O", "desc": "Infectados rompendo o perímetro — mantenha linha de tiro limpa"},
+		{"title": "D O I S   A   D O I S", "desc": "Eles avançam em duplas: um distrai, o outro flanqueia"},
+		{"title": "C E R C O   F E C H A D O", "desc": "Corredores rápidos detectados — proteja suas costas"},
+		{"title": "F R E N E S I   C A R M E S I M", "desc": "Horda em aceleração constante pelas janelas"},
+		{"title": "P R E S S Ã O   T O T A L", "desc": "Múltiplas frentes simultâneas — use barris e torreta"},
+		{"title": "S O M B R A S   D A   N O I T E", "desc": "Avanço coordenado e resistente — mire na cabeça"},
+		{"title": "A S S A L T O   B L I N D A D O", "desc": "Alvos pesados com blindagem — considere Pack-a-Punch"},
+		{"title": "P R O T O C O L O   Z E R O", "desc": "Contenção máxima — sobreviva à onda letal"},
+	]
+	if round_num % 5 == 0:
+		return {"title": "C H E F E   A L F A", "desc": "Horda de elite com Chefão blindado na zona de combate"}
+	return presets[(round_num - 1) % presets.size()]
+
+func _on_round_changed(round_num: int, remaining: int, total: int) -> void:
 	if is_instance_valid(_tally_icon):
 		_tally_icon.visible = round_num <= 5
 		_tally_icon.tally_value = clampi(round_num, 1, 5)
@@ -1906,18 +2005,36 @@ func _on_round_changed(round_num: int, remaining: int, _total: int) -> void:
 	round_num_lbl.add_theme_color_override("font_color", Color("#D91E1E"))
 	round_sub_lbl.text = "%d RESTANTES" % remaining
 	if round_num != _last_banner_round and is_instance_valid(_round_banner_panel):
-		var prev_round := _last_banner_round
+		_intermission_active = false
+		if is_instance_valid(_next_wave_box):
+			_next_wave_box.visible = false
 		_last_banner_round = round_num
 		_round_flash_timer = 0.65
 		var is_boss := (round_num % 5 == 0)
-		_round_banner_sub.text = ("ROUND %d SOBREVIVIDO" % prev_round) if prev_round >= 1 else "OPERATIVO EM CAMPO"
-		_round_banner_lbl.text = ("ROUND %d — HORDA CHEFÃO" % round_num) if is_boss else ("ROUND %d" % round_num)
-		var b_col := Color("#EF4444") if is_boss else Color("#F8FAFC")
-		_round_banner_lbl.add_theme_color_override("font_color", b_col)
-		_round_banner_rule.color = Color("#EF4444") if is_boss else Color("#D91E1E")
+		var meta := _get_duskline_wave_meta(round_num)
+		_round_banner_sub.text = "O N D A  %02d%s" % [round_num, "  •  A L E R T A   C H E F Ã O" if is_boss else ""]
+		_round_banner_sub.add_theme_color_override("font_color", Color("#EF4444") if is_boss else Color("#F5C451"))
+		_round_banner_lbl.text = str(meta["title"])
+		_round_banner_lbl.add_theme_color_override("font_color", Color("#FCA5A5") if is_boss else Color("#F8FAFC"))
+		_round_banner_rule.color = Color("#EF4444") if is_boss else Color(0.96, 0.77, 0.32, 0.70)
+		if is_instance_valid(_round_banner_detail):
+			_round_banner_detail.text = "%s\n%d INFECTADOS NO SETOR" % [str(meta["desc"]), maxi(remaining, total)]
+			_round_banner_detail.visible = true
+		if is_instance_valid(_round_banner_threat):
+			var filled := clampi(round_num, 1, 10)
+			var dots := "■ ".repeat(filled) + "· ".repeat(10 - filled)
+			var lvl_txt := "AMEAÇA CRÍTICA" if (is_boss or round_num >= 8) else ("AMEAÇA ELEVADA" if round_num >= 4 else "CONTATO TÁTICO")
+			_round_banner_threat.text = "%s  %s" % [dots.strip_edges(), lvl_txt]
+			_round_banner_threat.add_theme_color_override("font_color", Color("#EF4444") if is_boss else Color("#F5C451"))
+			_round_banner_threat.visible = true
 		_round_banner_panel.visible = true
 		_round_banner_panel.modulate.a = 1.0
-		_round_banner_timer = 2.6
+		_round_banner_timer = 3.6
+		if DisplayServer.get_name() != "headless":
+			_round_banner_panel.pivot_offset = _round_banner_panel.size * 0.5
+			_round_banner_panel.scale = Vector2(0.94, 0.94)
+			var btw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			btw.tween_property(_round_banner_panel, "scale", Vector2.ONE, 0.42)
 		if DisplayServer.get_name() != "headless" and is_instance_valid(_tally_icon) and _tally_icon.visible:
 			_tally_icon.pivot_offset = _tally_icon.size * 0.5
 			_tally_icon.scale = Vector2(1.42, 1.42)
