@@ -1116,10 +1116,10 @@ func _setup_compass_and_telemetry() -> void:
 	_f3_diag_panel = PanelContainer.new()
 	_f3_diag_panel.anchor_left = 1.0
 	_f3_diag_panel.anchor_right = 1.0
-	_f3_diag_panel.offset_left = -290.0
+	_f3_diag_panel.offset_left = -310.0
 	_f3_diag_panel.offset_top = 54.0
 	_f3_diag_panel.offset_right = -24.0
-	_f3_diag_panel.offset_bottom = 148.0
+	_f3_diag_panel.offset_bottom = 176.0
 	_f3_diag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_f3_diag_panel.visible = false
 	var f3sb := StyleBoxFlat.new()
@@ -1656,11 +1656,17 @@ func _update_telemetry(dt: float) -> void:
 		if show_fps:
 			_fps_lbl.text = "%d FPS  |  ESCALA %d%%" % [cur_fps, rpct]
 		if _f3_diag_visible and is_instance_valid(_f3_diag_lbl):
-			var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			var dc := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+			var prims := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			var vram_mb := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / 1048576.0
 			var objs := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 			var phy_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 			var frm_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
-			_f3_diag_lbl.text = "[F3] DIAGNÓSTICO DE PERFORMANCE\nFPS: %d  |  ESCALA 3D: %d%%\nDRAW CALLS: %d  |  OBJETOS: %d\nPHYSICS: %.2f ms  |  FRAME: %.2f ms" % [cur_fps, rpct, dc, objs, phy_ms, frm_ms]
+			var active_svp := 0
+			for sv in get_tree().root.find_children("*", "SubViewport", true, false):
+				if (sv as SubViewport).render_target_update_mode != SubViewport.UPDATE_DISABLED:
+					active_svp += 1
+			_f3_diag_lbl.text = "[F3] DIAGNÓSTICO DE PERFORMANCE\nFPS: %d  |  ESCALA 3D: %d%%\nDRAW CALLS: %d  |  OBJETOS: %d\nPRIMITIVES: %d  |  VRAM: %.1f MB\nPHYSICS: %.2f ms  |  FRAME: %.2f ms\nSUBVIEWPORTS ATIVOS: %d" % [cur_fps, rpct, dc, objs, prims, vram_mb, phy_ms, frm_ms, active_svp]
 		if is_instance_valid(_ping_lbl) and is_online:
 			var pms := 0
 			if is_instance_valid(_world_ref) and _world_ref.has_method("get_effective_ping_ms"):
