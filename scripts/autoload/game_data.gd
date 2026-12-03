@@ -528,6 +528,14 @@ func load_save() -> void:
 					if save_data.has(k):
 						save_data[k] = parsed[k]
 	if OS.has_feature("web"):
+		# Web default: maximum FPS with all heavy post-processing/effects disabled
+		save_data["render_scale"] = 0.65
+		save_data["graphics_quality"] = 0
+		save_data["motion_blur"] = false
+		save_data["fx_aa"] = false
+		save_data["fx_glow"] = false
+		save_data["fx_shake"] = false
+		save_data["fx_particles"] = false
 		var raw_ls = JavaScriptBridge.eval("window.localStorage ? (localStorage.getItem('cody_zombies_prefs') || '') : ''")
 		if typeof(raw_ls) == TYPE_STRING and str(raw_ls) != "":
 			var ls_parsed = JSON.parse_string(str(raw_ls))
@@ -693,14 +701,14 @@ func write_save() -> void:
 		var prefs := {
 			"sensitivity": save_data.get("sensitivity", 0.0022),
 			"fov": save_data.get("fov", 78.0),
-			"render_scale": save_data.get("render_scale", 0.80),
+			"render_scale": save_data.get("render_scale", 0.65),
 			"graphics_quality": save_data.get("graphics_quality", 0),
 			"show_fps": save_data.get("show_fps", true),
-			"motion_blur": save_data.get("motion_blur", true),
-			"fx_aa": save_data.get("fx_aa", true),
-			"fx_glow": save_data.get("fx_glow", true),
-			"fx_shake": save_data.get("fx_shake", true),
-			"fx_particles": save_data.get("fx_particles", true),
+			"motion_blur": save_data.get("motion_blur", false),
+			"fx_aa": save_data.get("fx_aa", false),
+			"fx_glow": save_data.get("fx_glow", false),
+			"fx_shake": save_data.get("fx_shake", false),
+			"fx_particles": save_data.get("fx_particles", false),
 			"master_volume": save_data.get("master_volume", 0.85),
 			"sfx_muted": save_data.get("sfx_muted", false),
 			"invert_y": save_data.get("invert_y", false),

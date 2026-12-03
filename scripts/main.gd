@@ -2714,17 +2714,19 @@ func _on_close_controls_pressed() -> void:
 	_restore_pause_if_in_match()
 
 func _sync_settings_widgets() -> void:
+	var is_web := OS.has_feature("web")
+	var fx_def := not is_web
 	sens_slider.value = float(GameData.save_data.get("sensitivity", 0.0022)) * 1000.0
 	fov_slider.value = float(GameData.save_data.get("fov", 78.0))
-	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.80 if OS.has_feature("web") else 0.75)) * 100.0)
-	quality_option.selected = 0 if OS.has_feature("web") else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
-	quality_option.disabled = OS.has_feature("web")
+	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.65 if is_web else 0.75)) * 100.0)
+	quality_option.selected = 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
+	quality_option.disabled = is_web
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
-	motion_blur_check.button_pressed = bool(GameData.save_data.get("motion_blur", true))
-	fxaa_check.button_pressed = bool(GameData.save_data.get("fx_aa", true))
-	glow_bloom_check.button_pressed = bool(GameData.save_data.get("fx_glow", true))
-	screen_shake_check.button_pressed = bool(GameData.save_data.get("fx_shake", true))
-	particles_check.button_pressed = bool(GameData.save_data.get("fx_particles", true))
+	motion_blur_check.button_pressed = bool(GameData.save_data.get("motion_blur", fx_def))
+	fxaa_check.button_pressed = bool(GameData.save_data.get("fx_aa", fx_def))
+	glow_bloom_check.button_pressed = bool(GameData.save_data.get("fx_glow", fx_def))
+	screen_shake_check.button_pressed = bool(GameData.save_data.get("fx_shake", fx_def))
+	particles_check.button_pressed = bool(GameData.save_data.get("fx_particles", fx_def))
 	volume_slider.value = round(float(GameData.save_data.get("master_volume", 0.85)) * 100.0)
 	mute_audio_check.button_pressed = bool(GameData.save_data.get("sfx_muted", false))
 	invert_y_check.button_pressed = bool(GameData.save_data.get("invert_y", false))
@@ -2747,26 +2749,29 @@ func apply_graphics_and_audio_settings() -> void:
 	var vol := clampf(float(GameData.save_data.get("master_volume", 0.85)), 0.0, 1.0)
 	AudioSynth.set_master_volume(0.0 if muted else vol)
 	var is_web := OS.has_feature("web")
+	var fx_def := not is_web
 	if is_web:
 		GameData.save_data["graphics_quality"] = 0
-		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.80)), 0.50, 1.0)
+		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.65)), 0.50, 1.0)
 	var vp := get_viewport()
 	if vp:
-		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.80 if is_web else 0.75)), 0.50, 1.0)
+		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.65 if is_web else 0.75)), 0.50, 1.0)
 		var is_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if is_compat else Viewport.SCALING_3D_MODE_FSR
 		vp.scaling_3d_scale = rscale
 		var gq := 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
 		vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
-		var fxaa_on := bool(GameData.save_data.get("fx_aa", true))
+		var fxaa_on := bool(GameData.save_data.get("fx_aa", fx_def))
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if fxaa_on else Viewport.SCREEN_SPACE_AA_DISABLED
 		if is_web:
 			vp.use_debanding = false
+			vp.use_occlusion_culling = true
+			vp.mesh_lod_threshold = 2.0
 	if active_hud and is_instance_valid(active_hud):
-		active_hud.hud_sway_enabled = bool(GameData.save_data.get("fx_shake", true))
+		active_hud.hud_sway_enabled = bool(GameData.save_data.get("fx_shake", fx_def))
 		var mb_node := active_hud.get_node_or_null("DusklineMotionBlur") as CanvasItem
 		if mb_node != null:
-			mb_node.visible = bool(GameData.save_data.get("motion_blur", true))
+			mb_node.visible = bool(GameData.save_data.get("motion_blur", fx_def))
 	if active_world and is_instance_valid(active_world):
 		if active_world.has_method("apply_graphics_quality"):
 			active_world.apply_graphics_quality()
@@ -2783,16 +2788,18 @@ func _on_settings_pressed() -> void:
 	settings_overlay.visible = true
 
 func _on_reset_settings_pressed() -> void:
+	var is_web := OS.has_feature("web")
+	var fx_def := not is_web
 	sens_slider.value = 2.2
 	fov_slider.value = 78.0
-	upscale_slider.value = 75.0
-	quality_option.selected = 1
+	upscale_slider.value = 65.0 if is_web else 75.0
+	quality_option.selected = 0 if is_web else 1
 	show_fps_check.button_pressed = true
-	motion_blur_check.button_pressed = true
-	fxaa_check.button_pressed = true
-	glow_bloom_check.button_pressed = true
-	screen_shake_check.button_pressed = true
-	particles_check.button_pressed = true
+	motion_blur_check.button_pressed = fx_def
+	fxaa_check.button_pressed = fx_def
+	glow_bloom_check.button_pressed = fx_def
+	screen_shake_check.button_pressed = fx_def
+	particles_check.button_pressed = fx_def
 	volume_slider.value = 85.0
 	mute_audio_check.button_pressed = false
 	invert_y_check.button_pressed = false
@@ -2800,7 +2807,7 @@ func _on_reset_settings_pressed() -> void:
 	AudioSynth.set_master_volume(0.85)
 	var vp := get_viewport()
 	if vp:
-		vp.scaling_3d_scale = 0.75
+		vp.scaling_3d_scale = 0.65 if is_web else 0.75
 
 func _on_cancel_settings_pressed() -> void:
 	apply_graphics_and_audio_settings()

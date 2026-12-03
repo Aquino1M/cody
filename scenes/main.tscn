@@ -855,7 +855,7 @@ text = "Mostrar Contador de FPS e Escala na Tela"
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.54, 0.16, 1)
 theme_override_font_sizes/font_size = 13
-text = "EFEITOS VISUAIS (DUSKLINE)"
+text = "EFEITOS VISUAIS & PÓS-PROCESSAMENTO"
 
 [node name="MotionBlurCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
 unique_name_in_owner = true
