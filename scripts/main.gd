@@ -339,10 +339,12 @@ func _ensure_inspector() -> WeaponInspector3D:
 	return inspector_3d
 
 func _can_capture_gameplay_mouse() -> bool:
+	var def_open := is_instance_valid(active_hud) and bool(active_hud.get("_defense_wheel_open"))
 	return in_match and not _launching_match and not get_tree().paused \
 		and not pause_overlay.visible and not gameover_overlay.visible \
 		and not shop_overlay.visible and not settings_overlay.visible \
-		and not controls_overlay.visible and not loading_overlay.visible
+		and not controls_overlay.visible and not loading_overlay.visible \
+		and not def_open
 
 func _ensure_pointer_lock_banner() -> void:
 	if is_instance_valid(_pointer_lock_banner):
@@ -531,6 +533,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif sdk_overlay.visible:
 		_on_sdk_close()
 	elif in_match and not gameover_overlay.visible:
+		if is_instance_valid(active_hud) and bool(active_hud.get("_defense_wheel_open")):
+			active_hud._toggle_defense_wheel()
+			return
+		if is_instance_valid(active_world) and active_world.has_method("is_placing_defense") and active_world.is_placing_defense():
+			active_world.cancel_defense_placement()
+			return
 		if pause_overlay.visible:
 			_on_resume_pressed()
 		else:

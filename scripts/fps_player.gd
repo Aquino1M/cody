@@ -830,7 +830,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_Q):
 			want_lean -= 1.0
 		var reviving_now := world_ref != null and "_revive_progress" in world_ref and float(world_ref.get("_revive_progress")) > 0.0
-		if Input.is_key_pressed(KEY_E) and not reviving_now:
+		if Input.is_key_pressed(KEY_E) and not reviving_now and _last_prompt == "" and _use_cooldown <= 0.0:
 			want_lean += 1.0
 	if absf(want_lean - _lean_target) > 0.5:
 		_lean_target = want_lean

@@ -2123,6 +2123,9 @@ func _input(event: InputEvent) -> void:
 		elif kc == KEY_3:
 			_pick_defense_option("repair")
 			get_viewport().set_input_as_handled()
+		elif kc == KEY_ESCAPE:
+			_toggle_defense_wheel()
+			get_viewport().set_input_as_handled()
 		elif kc == KEY_ESCAPE or kc == KEY_4:
 			_toggle_defense_wheel()
 			get_viewport().set_input_as_handled()
