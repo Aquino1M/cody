@@ -111,9 +111,12 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.name == "VL__rubble" or mi.name == "VL__steel_rust":
+			mi.visible = false
+			return
 		if OS.has_feature("web"):
 			var rn := mi.name
-			if "rubble" in rn or "grass" in rn or "paper" in rn or "trashbag" in rn:
+			if "grass" in rn or "paper" in rn or "trashbag" in rn:
 				mi.visibility_range_end = 26.0
 				mi.visibility_range_end_margin = 4.0
 		if mi.mesh != null:
