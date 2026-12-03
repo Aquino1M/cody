@@ -856,16 +856,17 @@ func _physics_process(delta: float) -> void:
 	var cld := _step_dusk_spring(_cam_land_x, _cam_land_v, 0.0, 14.0, 0.55, dt); _cam_land_x = cld.x; _cam_land_v = cld.y
 	var crl := _step_dusk_spring(_cam_roll_x, _cam_roll_v, 0.0, 14.0, 0.50, dt); _cam_roll_x = crl.x; _cam_roll_v = crl.y
 
-	var tr_sq := _trauma * _trauma
-	var n_x := _shake_noise.get_noise_2d(_noise_t * 28.0, 0.0) if _shake_noise else 0.0
-	var n_y := _shake_noise.get_noise_2d(0.0, _noise_t * 28.0) if _shake_noise else 0.0
-	var n_z := _shake_noise.get_noise_2d(_noise_t * 22.0, _noise_t * 22.0) if _shake_noise else 0.0
+	var shake_on := bool(GameData.save_data.get("fx_shake", true))
+	var tr_sq := (_trauma * _trauma) if shake_on else 0.0
+	var n_x := _shake_noise.get_noise_2d(_noise_t * 28.0, 0.0) if (shake_on and _shake_noise) else 0.0
+	var n_y := _shake_noise.get_noise_2d(0.0, _noise_t * 28.0) if (shake_on and _shake_noise) else 0.0
+	var n_z := _shake_noise.get_noise_2d(_noise_t * 22.0, _noise_t * 22.0) if (shake_on and _shake_noise) else 0.0
 	var shake_p := n_x * tr_sq * 0.036
 	var shake_y := n_y * tr_sq * 0.036
-	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) - _lean_x * 0.155 + _cam_roll_x * 0.12 + n_z * tr_sq * 0.030
+	var cam_roll := (lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) - _lean_x * 0.155 + _cam_roll_x * 0.12 + n_z * tr_sq * 0.030) if shake_on else (-_lean_x * 0.155)
 	head.rotation = Vector3(clampf(pitch + recoil_current.x + _cam_rec_p + shake_p, -1.45, 1.45), yaw + recoil_current.y + _cam_rec_y + shake_y, cam_roll)
 	landing_spring = lerpf(landing_spring, 0.0, clampf(dt * 10.0, 0.0, 1.0))
-	var head_bob_y := sin(bob_phase) * (0.045 if sprinting else 0.025) * _bob_weight
+	var head_bob_y := (sin(bob_phase) * (0.045 if sprinting else 0.025) * _bob_weight) if shake_on else 0.0
 	var target_head_y := lerpf(1.66, 0.82 if sliding else 1.08, _crouch_blend) - absf(_lean_x) * 0.06
 	_head_y_cur = lerpf(_head_y_cur, target_head_y, 1.0 - exp(-11.0 * dt))
 	# Wall-safe lateral lean offset for head camera
@@ -3094,7 +3095,7 @@ func _spawn_bullet_decal(pos: Vector3, normal: Vector3, is_metal: bool) -> void:
 		_decals.append(d)
 
 func _spawn_wall_debris(pos: Vector3, normal: Vector3, in_dir: Vector3, is_metal: bool, count: int = 4) -> void:
-	if _debris_pool.is_empty():
+	if _debris_pool.is_empty() or not bool(GameData.save_data.get("fx_particles", true)):
 		return
 	var refl := in_dir.bounce(normal).normalized()
 	var spawn_n := mini(count, 4)
@@ -3109,7 +3110,7 @@ func _spawn_wall_debris(pos: Vector3, normal: Vector3, in_dir: Vector3, is_metal
 		_debris_list.append({"node": mi, "vel": vel, "life": 0.45})
 
 func _spawn_blood_fx(pos: Vector3, in_dir: Vector3, count: int = 2) -> void:
-	if _debris_pool.is_empty():
+	if _debris_pool.is_empty() or not bool(GameData.save_data.get("fx_particles", true)):
 		return
 	for i in mini(count, 3):
 		var mi: MeshInstance3D = _debris_pool[_debris_idx % _debris_pool.size()]
@@ -3122,7 +3123,7 @@ func _spawn_blood_fx(pos: Vector3, in_dir: Vector3, count: int = 2) -> void:
 		_debris_list.append({"node": mi, "vel": vel, "life": 0.36})
 
 func _spawn_shell_casing(wtype: String = "rifle") -> void:
-	if _casing_pool.is_empty():
+	if _casing_pool.is_empty() or not bool(GameData.save_data.get("fx_particles", true)):
 		return
 	var mi: MeshInstance3D = _casing_pool[_casing_idx % _casing_pool.size()]
 	_casing_idx = (_casing_idx + 1) % _casing_pool.size()

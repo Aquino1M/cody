@@ -761,15 +761,15 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -320.0
-offset_top = -290.0
-offset_right = 320.0
-offset_bottom = 290.0
+offset_left = -330.0
+offset_top = -345.0
+offset_right = 330.0
+offset_bottom = 345.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_opaque")
 
 [node name="VBox" type="VBoxContainer" parent="SettingsOverlay"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
 [node name="Title" type="Label" parent="SettingsOverlay/VBox"]
 layout_mode = 2
@@ -850,6 +850,36 @@ unique_name_in_owner = true
 layout_mode = 2
 button_pressed = true
 text = "Mostrar Contador de FPS e Escala na Tela"
+
+[node name="SecEffects" type="Label" parent="SettingsOverlay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.54, 0.16, 1)
+theme_override_font_sizes/font_size = 13
+text = "EFEITOS VISUAIS (DUSKLINE)"
+
+[node name="MotionBlurCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Motion Blur Radial (Andar, Correr, Slide e Girar Rápido)"
+
+[node name="GlowBloomCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Brilho / Bloom & Neblina Atmosférica"
+
+[node name="ScreenShakeCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Tremor de Câmera & Balanço de HUD"
+
+[node name="ParticlesCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Partículas 3D (Poeira, Faíscas e Cápsulas)"
 
 [node name="SecAudio" type="Label" parent="SettingsOverlay/VBox"]
 layout_mode = 2

@@ -2710,7 +2710,9 @@ func _apply_world_atmosphere() -> void:
 	env.adjustment_contrast = 1.10
 	env.adjustment_saturation = 1.12
 	env.adjustment_brightness = 1.03
-	env.glow_enabled = (gq >= 1) and not is_web
+	var fx_glow := bool(GameData.save_data.get("fx_glow", true))
+	env.glow_enabled = fx_glow and (gq >= 1) and not is_web
+	env.fog_enabled = fx_glow
 	if env.glow_enabled:
 		env.glow_intensity = 0.56 if gq == 1 else 0.70
 		env.glow_bloom = 0.16
@@ -2894,7 +2896,7 @@ func apply_graphics_quality() -> void:
 	if is_instance_valid(_box_sky_beam):
 		_box_sky_beam.visible = int(GameData.save_data.get("graphics_quality", 1)) >= 1
 	if is_instance_valid(_dust_mm):
-		_dust_mm.visible = int(GameData.save_data.get("graphics_quality", 1)) >= 1
+		_dust_mm.visible = int(GameData.save_data.get("graphics_quality", 1)) >= 1 and bool(GameData.save_data.get("fx_particles", true))
 
 func get_alive_teammate_node() -> Node3D:
 	for rp in _remote_players.values():

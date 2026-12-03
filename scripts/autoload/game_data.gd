@@ -493,6 +493,10 @@ var save_data := {
 	"render_scale": 0.85,
 	"graphics_quality": 1,
 	"show_fps": true,
+	"motion_blur": true,
+	"fx_glow": true,
+	"fx_shake": true,
+	"fx_particles": true,
 	"sdk_mutator": "standard",
 	"sdk_enabled_mods": {},
 }

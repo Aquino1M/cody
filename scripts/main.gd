@@ -143,6 +143,10 @@ void fragment() {
 @onready var upscale_slider: HSlider = %UpscaleSlider
 @onready var quality_option: OptionButton = %QualityOption
 @onready var show_fps_check: CheckButton = %ShowFpsCheck
+@onready var motion_blur_check: CheckButton = %MotionBlurCheck
+@onready var glow_bloom_check: CheckButton = %GlowBloomCheck
+@onready var screen_shake_check: CheckButton = %ScreenShakeCheck
+@onready var particles_check: CheckButton = %ParticlesCheck
 @onready var vol_lbl: Label = %VolLbl
 @onready var volume_slider: HSlider = %VolumeSlider
 @onready var mute_audio_check: CheckButton = %MuteAudioCheck
@@ -2503,6 +2507,10 @@ func _sync_settings_widgets() -> void:
 	quality_option.selected = 0 if OS.has_feature("web") else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
 	quality_option.disabled = OS.has_feature("web")
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
+	motion_blur_check.button_pressed = bool(GameData.save_data.get("motion_blur", true))
+	glow_bloom_check.button_pressed = bool(GameData.save_data.get("fx_glow", true))
+	screen_shake_check.button_pressed = bool(GameData.save_data.get("fx_shake", true))
+	particles_check.button_pressed = bool(GameData.save_data.get("fx_particles", true))
 	volume_slider.value = round(float(GameData.save_data.get("master_volume", 0.85)) * 100.0)
 	mute_audio_check.button_pressed = bool(GameData.save_data.get("sfx_muted", false))
 	invert_y_check.button_pressed = bool(GameData.save_data.get("invert_y", false))
@@ -2539,6 +2547,11 @@ func apply_graphics_and_audio_settings() -> void:
 		if is_web:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 			vp.use_debanding = false
+	if active_hud and is_instance_valid(active_hud):
+		active_hud.hud_sway_enabled = bool(GameData.save_data.get("fx_shake", true))
+		var mb_node := active_hud.get_node_or_null("DusklineMotionBlur") as CanvasItem
+		if mb_node != null:
+			mb_node.visible = bool(GameData.save_data.get("motion_blur", true))
 	if active_world and is_instance_valid(active_world):
 		if active_world.has_method("apply_graphics_quality"):
 			active_world.apply_graphics_quality()
@@ -2560,6 +2573,10 @@ func _on_reset_settings_pressed() -> void:
 	upscale_slider.value = 75.0
 	quality_option.selected = 1
 	show_fps_check.button_pressed = true
+	motion_blur_check.button_pressed = true
+	glow_bloom_check.button_pressed = true
+	screen_shake_check.button_pressed = true
+	particles_check.button_pressed = true
 	volume_slider.value = 85.0
 	mute_audio_check.button_pressed = false
 	invert_y_check.button_pressed = false
@@ -2581,6 +2598,10 @@ func _on_close_settings_pressed() -> void:
 	GameData.save_data["render_scale"] = clampf(float(upscale_slider.value) / 100.0, 0.50, 1.0)
 	GameData.save_data["graphics_quality"] = clampi(quality_option.selected, 0, 2)
 	GameData.save_data["show_fps"] = bool(show_fps_check.button_pressed)
+	GameData.save_data["motion_blur"] = bool(motion_blur_check.button_pressed)
+	GameData.save_data["fx_glow"] = bool(glow_bloom_check.button_pressed)
+	GameData.save_data["fx_shake"] = bool(screen_shake_check.button_pressed)
+	GameData.save_data["fx_particles"] = bool(particles_check.button_pressed)
 	GameData.save_data["master_volume"] = clampf(float(volume_slider.value) / 100.0, 0.0, 1.0)
 	GameData.save_data["sfx_muted"] = bool(mute_audio_check.button_pressed)
 	GameData.save_data["invert_y"] = bool(invert_y_check.button_pressed)
