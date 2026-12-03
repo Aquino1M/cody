@@ -1833,15 +1833,32 @@ func _build_barricade_windows() -> void:
 		wroot.name = "BarricadeWin_%d" % wi
 		wroot.position = Vector3(pt.x, 0.0, pt.z)
 		wroot.rotation.y = yaw
+		var has_alc := bool(wc.get("alcove", true))
 		# Window frame flush to wall opening (sill y=0.90 .. lintel y=2.60)
-		_add_solid_box("WinSill", Vector3(0.0, 0.87, 0.0), Vector3(2.24, 0.10, frame_d), _mat_plaster, wroot)
-		_add_solid_box("WinPostL", Vector3(-1.02, 1.75, 0.0), Vector3(0.16, 1.70, frame_d), _mat_plaster, wroot)
-		_add_solid_box("WinPostR", Vector3(1.02, 1.75, 0.0), Vector3(0.16, 1.70, frame_d), _mat_plaster, wroot)
-		_add_solid_box("WinTop", Vector3(0.0, 2.55, 0.0), Vector3(2.24, 0.12, frame_d), _mat_plaster, wroot)
+		# On pre-baked GLB maps without wall cutouts (has_alc=false), mount frame + dark breach + boards cleanly on the inner wall face
+		var f_z := 0.0 if has_alc else (wall_d * 0.5 + 0.08)
+		var f_thick := frame_d if has_alc else 0.18
+		_add_solid_box("WinSill", Vector3(0.0, 0.87, f_z), Vector3(2.24, 0.10, f_thick), _mat_plaster, wroot)
+		_add_solid_box("WinPostL", Vector3(-1.02, 1.75, f_z), Vector3(0.16, 1.70, f_thick), _mat_plaster, wroot)
+		_add_solid_box("WinPostR", Vector3(1.02, 1.75, f_z), Vector3(0.16, 1.70, f_thick), _mat_plaster, wroot)
+		_add_solid_box("WinTop", Vector3(0.0, 2.55, f_z), Vector3(2.24, 0.12, f_thick), _mat_plaster, wroot)
+		if not has_alc:
+			var void_mi := MeshInstance3D.new()
+			var void_bm := BoxMesh.new()
+			void_bm.size = Vector3(1.94, 1.62, 0.03)
+			void_mi.mesh = void_bm
+			var void_mat := StandardMaterial3D.new()
+			void_mat.albedo_color = Color("#090b10")
+			void_mat.roughness = 0.95
+			void_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			void_mi.material_override = void_mat
+			void_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			void_mi.position = Vector3(0.0, 1.72, wall_d * 0.5 + 0.025)
+			wroot.add_child(void_mi)
 		var bmeshes: Array[MeshInstance3D] = []
 		var y_offsets := [1.14, 1.46, 1.78, 2.12]
 		var tilts := [0.05, -0.04, 0.04, -0.06]
-		var bz := clampf(frame_d * 0.5 - 0.16, 0.0, 0.56)
+		var bz := clampf(frame_d * 0.5 - 0.16, 0.0, 0.56) if has_alc else (wall_d * 0.5 + 0.10)
 		for bi in 4:
 			var bmi := MeshInstance3D.new()
 			var bm := BoxMesh.new()
@@ -1849,15 +1866,14 @@ func _build_barricade_windows() -> void:
 			bmi.mesh = bm
 			bmi.material_override = _mat_wood
 			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			bmi.position = Vector3(0.0, y_offsets[bi], bz + (0.04 if bi % 2 == 0 else -0.04))
+			bmi.position = Vector3(0.0, y_offsets[bi], bz + (0.03 if bi % 2 == 0 else -0.03))
 			bmi.rotation.z = tilts[bi]
 			wroot.add_child(bmi)
 			bmeshes.append(bmi)
 		# Invisible Layer 5 (Barricade) blocker prevents Player (mask 1|4|16) from exiting map through window
-		var win_barricade := _add_collider_box("WinBarricadeMask", Vector3(0.0, 1.72, 0.0), Vector3(2.00, 1.65, 0.25), wroot)
+		var win_barricade := _add_collider_box("WinBarricadeMask", Vector3(0.0, 1.72, f_z), Vector3(2.00, 1.65, 0.25), wroot)
 		win_barricade.collision_layer = 16
 		interactables_root.add_child(wroot)
-		var has_alc := bool(wc.get("alcove", true))
 		if has_alc:
 			if alc_mats.is_empty():
 				var is_cool := (map_id == "hospital" or map_id == "metro")
