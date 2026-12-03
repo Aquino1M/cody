@@ -763,7 +763,23 @@ static func build_crates_grid(grid: GridContainer, on_view_crate: Callable) -> v
 		sub.add_theme_color_override("font_color", COL_MUTED)
 		vb.add_child(sub)
 
+		var tip_lines: PackedStringArray = ["%s — %s" % [str(c["name"]).to_upper(), str(c.get("subtitle", "Coleção Tática"))], "Contém um dos seguintes itens:"]
+		var drop_list := GameData.get_crate_item_chances(cid)
+		drop_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return int(RARITY_ORDER.get(str(a["rarity"]), 0)) > int(RARITY_ORDER.get(str(b["rarity"]), 0))
+		)
+		for di in mini(8, drop_list.size()):
+			var dr: Dictionary = drop_list[di]
+			var w_dict: Dictionary = dr.get("weapon", {})
+			var s_dict: Dictionary = dr.get("skin", {})
+			tip_lines.append("• [%s] %s | %s (%.1f%%)" % [str(dr.get("rarity", "")), str(w_dict.get("name", "")), str(s_dict.get("name", "")), float(dr.get("pct", 0.0))])
+		if drop_list.size() > 8:
+			tip_lines.append("... e mais %d itens na coleção" % (drop_list.size() - 8))
+		var tip_txt := "\n".join(tip_lines)
+		card.tooltip_text = tip_txt
+
 		var open_btn := Button.new()
+		open_btn.tooltip_text = tip_txt
 		open_btn.custom_minimum_size = Vector2(0, 34)
 		style_btn(open_btn, Color("#171E2C"), COL_COD_ORANGE.lerp(Color("#475569"), 0.35), COL_TEXT, 8, 4)
 		var btn_txt := icon_btn_row(open_btn, "crate", COL_TEXT, COL_COD_ORANGE, "INSPECIONAR & ABRIR", 12, Vector2(14, 14), 6)

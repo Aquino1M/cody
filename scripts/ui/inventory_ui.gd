@@ -582,12 +582,35 @@ static func _build_center_stage_panel(
 	rar_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rar_p.add_theme_stylebox_override("panel", _panel(Color(preview_rcol.r, preview_rcol.g, preview_rcol.b, 0.18), preview_rcol, 1, 1, 2, 3))
 	sk_row.add_child(rar_p)
+	var rar_txt := str(preview_sk.get("rarity", "COMUM")).to_upper()
+	var cat_txt := str(w_cfg.get("category", w_cfg.get("type", "ARMA"))).to_upper()
 	var rar_l := Label.new()
 	rar_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rar_l.text = str(preview_sk.get("rarity", "COMUM"))
+	rar_l.text = "%s  |  %s" % [rar_txt, cat_txt]
 	rar_l.add_theme_font_size_override("font_size", 9)
 	rar_l.add_theme_color_override("font_color", preview_rcol.lightened(0.25))
 	rar_p.add_child(rar_l)
+
+	var dot_tier := 1
+	if "INCOMUM" in rar_txt:
+		dot_tier = 2
+	elif "RARA" in rar_txt:
+		dot_tier = 3
+	elif "ÉPICA" in rar_txt or "EPICA" in rar_txt:
+		dot_tier = 4
+	elif "LENDÁR" in rar_txt or "LENDAR" in rar_txt or "SECRET" in rar_txt:
+		dot_tier = 5
+	var dots_hb := HBoxContainer.new()
+	dots_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dots_hb.add_theme_constant_override("separation", 3)
+	dots_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sk_row.add_child(dots_hb)
+	for di in 5:
+		var dot := ColorRect.new()
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.custom_minimum_size = Vector2(7, 7)
+		dot.color = Color("#FF6A00") if di < dot_tier else Color("#243044")
+		dots_hb.add_child(dot)
 
 	var best_it := _find_best_serialized(inv_items, sel_wid, preview_sid)
 	if not best_it.is_empty():

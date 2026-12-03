@@ -908,6 +908,7 @@ func _show_main_menu() -> void:
 		int(GameData.save_data["best_round"]),
 		lvl,
 	]
+	_refresh_lobby_bp_widget()
 	_play_menu_entrance()
 
 func _on_play_pressed() -> void:
@@ -1078,6 +1079,62 @@ func _select_map(map_id: String) -> void:
 		sw.color = Color("#FF6A00") if sel else acc
 	if is_instance_valid(_lobby_diorama):
 		_lobby_diorama.set_map_theme(map_id)
+
+func _refresh_lobby_bp_widget() -> void:
+	if not is_instance_valid(menu_root):
+		return
+	var card := menu_root.get_node_or_null("LobbyBPWidget") as PanelContainer
+	if card == null:
+		card = PanelContainer.new()
+		card.name = "LobbyBPWidget"
+		card.anchor_left = 0.0
+		card.anchor_top = 1.0
+		card.anchor_right = 0.0
+		card.anchor_bottom = 1.0
+		card.offset_left = 28.0
+		card.offset_top = -126.0
+		card.offset_right = 274.0
+		card.offset_bottom = -64.0
+		card.add_theme_stylebox_override("panel", CrateStoreUI._panel_style(Color(0.05, 0.07, 0.11, 0.90), Color("#2B384B"), 1, 3, 10, 7))
+		var vb := VBoxContainer.new()
+		vb.name = "VB"
+		vb.add_theme_constant_override("separation", 4)
+		card.add_child(vb)
+		var top_r := HBoxContainer.new()
+		top_r.name = "TopR"
+		top_r.add_theme_constant_override("separation", 6)
+		vb.add_child(top_r)
+		var title := Label.new()
+		title.name = "BPTitle"
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.add_theme_font_size_override("font_size", 11)
+		title.add_theme_color_override("font_color", Color("#F5C451"))
+		top_r.add_child(title)
+		var cbtn := Button.new()
+		cbtn.name = "ContractsBtn"
+		cbtn.text = "CONTRATOS"
+		cbtn.custom_minimum_size = Vector2(78, 20)
+		cbtn.add_theme_font_size_override("font_size", 10)
+		cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cbtn.pressed.connect(_on_progression_pressed)
+		top_r.add_child(cbtn)
+		var pb := ProgressBar.new()
+		pb.name = "BPBar"
+		pb.custom_minimum_size = Vector2(0, 6)
+		pb.min_value = 0.0
+		pb.max_value = float(ProgressionService.BP_XP_PER_TIER)
+		pb.show_percentage = false
+		vb.add_child(pb)
+		menu_root.add_child(card)
+	var bp_lvl := ProgressionService.get_bp_level()
+	var p := ProgressionService.ensure_initialized()
+	var bp_xp := int(p.get("bp_xp", 0)) % ProgressionService.BP_XP_PER_TIER
+	var tl := card.get_node_or_null("VB/TopR/BPTitle") as Label
+	if tl:
+		tl.text = "PASSE DE BATALHA • TIER %d" % bp_lvl
+	var bar := card.get_node_or_null("VB/BPBar") as ProgressBar
+	if bar:
+		bar.value = float(bp_xp)
 
 func _ensure_loading_warzone_briefing() -> void:
 	var cv := get_node_or_null("LoadingOverlay/CenterVBox") as VBoxContainer
