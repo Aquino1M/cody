@@ -73,7 +73,37 @@ var _left_thumb_bones: Array[int] = []
 var _melee_anim_t: float = 0.0
 var _was_aiming: bool = false
 var _was_low_hp: bool = false
-var _sight_mode: int = 0 # 0=RED DOT, 1=HOLO AMBER, 2=TACTICAL GREEN
+var _sight_mode: int = 0 # 0=DUSKLINE RED DOT, 1=DUSKLINE HOLO EOTECH, 2=TACTICAL GREEN HOLO
+var _optic_lens_mi: MeshInstance3D = null
+var _optic_shader_mat: ShaderMaterial = null
+# Duskline 6-DOF damped harmonic springs (x, vel)
+var _lean_target: float = 0.0
+var _lean_x: float = 0.0
+var _lean_vel: float = 0.0
+var _lean_lag_x: float = 0.0
+var _lean_lag_vel: float = 0.0
+var _seat_x: float = 0.0
+var _seat_vel: float = 0.0
+var _land_x: float = 0.0
+var _land_vel: float = 0.0
+var _sway_sx: float = 0.0
+var _sway_svx: float = 0.0
+var _sway_sy: float = 0.0
+var _sway_svy: float = 0.0
+var _sway_sz: float = 0.0
+var _sway_svz: float = 0.0
+var _kick_z: float = 0.0
+var _kick_zv: float = 0.0
+var _kick_y: float = 0.0
+var _kick_yv: float = 0.0
+var _kick_p: float = 0.0
+var _kick_pv: float = 0.0
+var _kick_yaw: float = 0.0
+var _kick_yawv: float = 0.0
+var _kick_r: float = 0.0
+var _kick_rv: float = 0.0
+var _prev_ads_blend: float = 0.0
+var _reload_bump_stage: int = 0
 var _arms_scale: float = 0.96
 var _cur_grip_local: Vector3 = Vector3(0.0, -0.025, 0.11)
 var _cur_sight_above_grip: float = 0.095
@@ -263,6 +293,7 @@ static func clear_static_caches() -> void:
 	_s_sight_red_mat = null
 	_s_sight_cyan_mat = null
 	_s_sight_pap_mat = null
+	_s_dusk_optic_shader = null
 	_s_sight_tritium_g_mat = null
 	_s_sight_tritium_o_mat = null
 	_s_pap_mat = null
@@ -436,6 +467,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch - event.relative.y * sens * sens_mult * y_sign, -1.35, 1.35)
 		sway_offset.x = clampf(sway_offset.x - event.relative.x * 0.00055, -0.045, 0.045)
 		sway_offset.y = clampf(sway_offset.y + event.relative.y * 0.00055 * y_sign, -0.04, 0.04)
+		# Duskline spring mouse-sway targets
+		_sway_svx += clampf(event.relative.y * y_sign * 0.0045, -0.35, 0.35)
+		_sway_svy += clampf(-event.relative.x * 0.0052, -0.40, 0.40)
+		_sway_svz += clampf(-event.relative.x * 0.0036, -0.32, 0.32)
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mb := event as InputEventMouseButton
@@ -552,6 +587,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not was_on_floor:
 			landing_spring = -0.11 if _fall_vy < -8.5 else -0.075
+			_land_vel += -1.85 if _fall_vy < -8.5 else -1.05
 			if _fall_vy < -8.5:
 				AudioSynth.play_land_heavy()
 				_trauma = minf(1.0, _trauma + 0.14)
@@ -700,7 +736,29 @@ func _physics_process(delta: float) -> void:
 	recoil_current = recoil_current.lerp(recoil_target, clampf(dt * 26.0, 0.0, 1.0))
 
 	# Update FOV & Head Transform BEFORE raycasting so shots have zero frame lag
+	_prev_ads_blend = _ads_blend
 	_ads_blend = lerpf(_ads_blend, 1.0 if aiming else 0.0, clampf(dt * 14.0, 0.0, 1.0))
+	if aiming and _prev_ads_blend < 0.86 and _ads_blend >= 0.86:
+		_seat_vel += 1.05 # Duskline tactile shoulder-seat impulse when optic locks on eye
+
+	# Duskline Tactical Lean (Z = Left, X = Right) with wall-clip guard + harmonic spring
+	var want_lean := 0.0
+	if not ui_blocked and not sprinting and not sliding:
+		if Input.is_key_pressed(KEY_Z):
+			want_lean -= 1.0
+		if Input.is_key_pressed(KEY_X):
+			want_lean += 1.0
+	if absf(want_lean - _lean_target) > 0.5:
+		_lean_target = want_lean
+		if absf(want_lean) > 0.1:
+			AudioSynth.play_surface_step("cloth", false, true)
+	var lr := _step_dusk_spring(_lean_x, _lean_vel, _lean_target, 12.0, 0.68, dt)
+	_lean_x = lr.x
+	_lean_vel = lr.y
+	var llr := _step_dusk_spring(_lean_lag_x, _lean_lag_vel, _lean_x, 10.0, 0.62, dt)
+	_lean_lag_x = llr.x
+	_lean_lag_vel = llr.y
+
 	var base_fov: float = float(GameData.save_data["fov"])
 	var w_data: Dictionary = GameData.WEAPONS[current_weapon]
 	var ads_fov := minf(float(w_data["ads_fov"]), base_fov * 0.80)
@@ -714,13 +772,25 @@ func _physics_process(delta: float) -> void:
 	var n_z := _shake_noise.get_noise_2d(_noise_t * 22.0, _noise_t * 22.0) if _shake_noise else 0.0
 	var shake_p := n_x * tr_sq * 0.036
 	var shake_y := n_y * tr_sq * 0.036
-	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) + n_z * tr_sq * 0.030
+	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) - _lean_x * 0.155 + n_z * tr_sq * 0.030
 	head.rotation = Vector3(clampf(pitch + recoil_current.x + shake_p, -1.45, 1.45), yaw + recoil_current.y + shake_y, cam_roll)
 	landing_spring = lerpf(landing_spring, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 	var head_bob_y := sin(bob_phase) * (0.045 if sprinting else 0.025) * _bob_weight
-	var target_head_y := lerpf(1.66, 0.76 if sliding else 1.02, _crouch_blend)
+	var target_head_y := lerpf(1.66, 0.76 if sliding else 1.02, _crouch_blend) - absf(_lean_x) * 0.06
 	_head_y_cur = lerpf(_head_y_cur, target_head_y, clampf(dt * 15.0, 0.0, 1.0))
-	head.position.y = _head_y_cur + head_bob_y + landing_spring
+	# Wall-safe lateral lean offset for head camera
+	var lean_off_x := _lean_x * 0.30
+	if absf(lean_off_x) > 0.02:
+		var sp_l := get_world_3d().direct_space_state
+		if sp_l != null:
+			var r_vec := Basis(Vector3.UP, yaw).x * signf(lean_off_x)
+			var lq := PhysicsRayQueryParameters3D.create(global_position + Vector3(0.0, _head_y_cur, 0.0), global_position + Vector3(0.0, _head_y_cur, 0.0) + r_vec * (absf(lean_off_x) + 0.28), 1, [get_rid()])
+			var lh := sp_l.intersect_ray(lq)
+			if not lh.is_empty():
+				var max_l := maxf(0.0, (lh["position"] as Vector3).distance_to(global_position + Vector3(0.0, _head_y_cur, 0.0)) - 0.28)
+				lean_off_x = signf(lean_off_x) * minf(absf(lean_off_x), max_l)
+	var lean_local := Basis(Vector3.UP, yaw) * Vector3(lean_off_x, 0.0, 0.0)
+	head.position = Vector3(lean_local.x, _head_y_cur + head_bob_y + landing_spring, lean_local.z)
 
 	# 4-Stage Procedural Reload & Realistic Trigger Firing (Semi-Auto vs Full-Auto)
 	_update_reload(dt)
@@ -730,7 +800,19 @@ func _physics_process(delta: float) -> void:
 	if want_shoot and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		try_shoot()
 
-	# First-Person Weapon Viewmodel Transform (Hip, ADS, Sprint Tilt, Reload, Sway, Recoil)
+	# Duskline 6-DOF Harmonic Springs (kick, sway, land, shoulder seat)
+	var kz := _step_dusk_spring(_kick_z, _kick_zv, 0.0, 30.0, 0.55, dt); _kick_z = kz.x; _kick_zv = kz.y
+	var ky := _step_dusk_spring(_kick_y, _kick_yv, 0.0, 34.0, 0.60, dt); _kick_y = ky.x; _kick_yv = ky.y
+	var kp := _step_dusk_spring(_kick_p, _kick_pv, 0.0, 26.0, 0.52, dt); _kick_p = kp.x; _kick_pv = kp.y
+	var kyw := _step_dusk_spring(_kick_yaw, _kick_yawv, 0.0, 24.0, 0.50, dt); _kick_yaw = kyw.x; _kick_yawv = kyw.y
+	var kr := _step_dusk_spring(_kick_r, _kick_rv, 0.0, 20.0, 0.42, dt); _kick_r = kr.x; _kick_rv = kr.y
+	var st_r := _step_dusk_spring(_seat_x, _seat_vel, 0.0, 23.0, 0.42, dt); _seat_x = st_r.x; _seat_vel = st_r.y
+	var lnd_r := _step_dusk_spring(_land_x, _land_vel, 0.0, 17.0, 0.55, dt); _land_x = lnd_r.x; _land_vel = lnd_r.y
+	var swx := _step_dusk_spring(_sway_sx, _sway_svx, 0.0, 13.0, 0.72, dt); _sway_sx = swx.x; _sway_svx = swx.y
+	var swy := _step_dusk_spring(_sway_sy, _sway_svy, 0.0, 13.0, 0.72, dt); _sway_sy = swy.x; _sway_svy = swy.y
+	var swz := _step_dusk_spring(_sway_sz, _sway_svz, 0.0, 13.0, 0.72, dt); _sway_sz = swz.x; _sway_svz = swz.y
+
+	# First-Person Weapon Viewmodel Transform (Duskline Figure-8 Bob, Tactical Sprint, ADS Arc, Lean Lag, Wall Tuck, 6-DOF Recoil)
 	sprint_blend = lerpf(sprint_blend, 1.0 if sprinting else 0.0, clampf(dt * 11.0, 0.0, 1.0))
 	sway_offset = sway_offset.lerp(Vector2.ZERO, clampf(dt * 12.0, 0.0, 1.0))
 	strafe_tilt = lerpf(strafe_tilt, -input_dir.x * 0.045, clampf(dt * 10.0, 0.0, 1.0))
@@ -739,29 +821,45 @@ func _physics_process(delta: float) -> void:
 	var rel_rot := Vector3.ZERO
 	if reloading:
 		var p := clampf(reload_elapsed / maxf(0.18, reload_duration), 0.0, 1.0)
+		if p >= 0.58 and _reload_bump_stage < 1:
+			_reload_bump_stage = 1
+			_kick_yv += 0.35
+			_kick_rv -= 0.60
+		elif p >= 0.84 and _reload_bump_stage < 2:
+			_reload_bump_stage = 2
+			_kick_yv += 0.45
+			_kick_rv += 0.45
 		if p < 0.25:
 			var t := sin((p / 0.25) * PI * 0.5)
-			rel_pos = Vector3(-0.045 * t, -0.025 * t, 0.0)
-			rel_rot = Vector3(0.26 * t, -0.18 * t, 0.52 * t)
+			rel_pos = Vector3(-0.042 * t, -0.020 * t, 0.012 * t)
+			rel_rot = Vector3(0.22 * t, -0.18 * t, 0.52 * t)
 		elif p < 0.60:
 			var t := (p - 0.25) / 0.35
 			var slap := sin(((t - 0.62) / 0.38) * PI) * 0.055 if t > 0.62 else 0.0
-			rel_pos = Vector3(-0.045, -0.025 - sin(t * PI) * 0.09 + slap, 0.0)
-			rel_rot = Vector3(0.26 + sin(t * PI) * 0.14 - slap * 1.4, -0.18, 0.52)
+			rel_pos = Vector3(-0.042, -0.020 - sin(t * PI) * 0.085 + slap, 0.012)
+			rel_rot = Vector3(0.22 + sin(t * PI) * 0.14 - slap * 1.4, -0.18, 0.52)
 		elif p < 0.86:
 			var t := (p - 0.60) / 0.26
 			var rack := sin(t * PI)
-			rel_pos = Vector3(lerpf(-0.045, 0.02, t), 0.015 * rack, 0.075 * rack)
-			rel_rot = Vector3(0.16 + 0.12 * rack, lerpf(-0.18, 0.08, t), lerpf(0.52, -0.24, t))
+			rel_pos = Vector3(lerpf(-0.042, 0.018, t), 0.015 * rack, 0.065 * rack)
+			rel_rot = Vector3(0.14 + 0.12 * rack, lerpf(-0.18, 0.08, t), lerpf(0.52, -0.22, t))
 		else:
 			var t := 1.0 - (p - 0.86) / 0.14
-			rel_pos = Vector3(0.02 * t, 0.0, 0.0)
-			rel_rot = Vector3(0.16 * t, 0.08 * t, -0.24 * t)
+			rel_pos = Vector3(0.018 * t, 0.0, 0.0)
+			rel_rot = Vector3(0.14 * t, 0.08 * t, -0.22 * t)
 
-	var bob_x := cos(bob_phase * 0.5) * (0.022 if sprinting else 0.011) * _bob_weight
-	var bob_y := absf(sin(bob_phase)) * (0.020 if sprinting else 0.010) * _bob_weight
-	var breath_m := 0.18 if aiming else 1.0
-	var breath_v := Vector3(cos(_breath_phase * 0.5) * 0.0014, sin(_breath_phase) * 0.0020, 0.0) * breath_m
+	# Duskline exact figure-8 walk & tactical sprint bob
+	var y_ads := 1.0 - _ads_blend * 0.86
+	var x_spr := sprint_blend * (1.0 - _ads_blend)
+	var s_mov := _bob_weight * (1.0 - x_spr)
+	var bob_x := sin(bob_phase) * (0.0075 * s_mov + 0.028 * x_spr) * y_ads
+	var bob_y := (-absf(cos(bob_phase)) * (0.0085 * s_mov + 0.030 * x_spr) + 0.004 * s_mov + 0.012 * x_spr) * y_ads
+	var bob_rz := sin(bob_phase) * (0.014 * s_mov + 0.050 * x_spr) * y_ads
+	var bob_ry := cos(bob_phase) * (0.006 * s_mov + 0.045 * x_spr) * y_ads
+	var bob_rx := sin(bob_phase * 2.0) * (0.007 * s_mov + 0.028 * x_spr) * y_ads
+	var breath_c := (1.0 - _bob_weight * 0.7) * (1.0 - _ads_blend * 0.65)
+	var breath_v := Vector3(sin(_breath_phase * 0.45) * 0.0018, sin(_breath_phase * 1.65) * 0.0022, 0.0) * breath_c
+	var breath_rot := Vector3(sin(_breath_phase * 1.65 + 0.9) * 0.0045, cos(_breath_phase * 0.37) * 0.006, 0.0) * breath_c
 	if _melee_anim_t > 0.0:
 		_melee_anim_t = maxf(0.0, _melee_anim_t - dt)
 		var mt := clampf(1.0 - _melee_anim_t / 0.42, 0.0, 1.0)
@@ -792,19 +890,38 @@ func _physics_process(delta: float) -> void:
 	var hip_v: Vector3 = spec["hip"]
 	var hip_rot_rad: Vector3 = spec["rot"] * (PI / 180.0)
 	var ads_v := Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
-	var hip_pose := Vector3(hip_v.x - 0.085 * sprint_blend - 0.045 * _slide_blend + bob_x, hip_v.y - 0.036 * sprint_blend - 0.038 * _slide_blend - bob_y + landing_spring * 0.4, hip_v.z + 0.050 * sprint_blend + 0.030 * _slide_blend + _wall_pullback * 0.11)
-	var target_gun_pos := hip_pose.lerp(ads_v + Vector3(0.0, 0.0, _wall_pullback * 0.06), _ads_blend)
-	target_gun_pos += Vector3(sway_offset.x * (1.0 - _ads_blend * 0.65), sway_offset.y * (1.0 - _ads_blend * 0.65), 0.0) + recoil_pos + rel_pos + breath_v
+	var lean_d := _lean_lag_x - _lean_x
+	var sway_damp := 1.0 - _ads_blend * 0.78
+	var wall_o := _wall_pullback * (1.0 - _ads_blend)
+	var hip_pose := Vector3(
+		hip_v.x - 0.095 * x_spr - 0.045 * _slide_blend - 0.014 * _crouch_blend + bob_x + _lean_lag_x * 0.012 - lean_d * 0.03,
+		hip_v.y - 0.014 * x_spr - 0.038 * _slide_blend + bob_y + _land_x * 0.06 * (1.0 - _ads_blend * 0.6) - absf(_lean_lag_x) * 0.006 - 0.02 * wall_o,
+		hip_v.z + 0.035 * x_spr + 0.030 * _slide_blend + 0.11 * wall_o
+	)
+	var ads_arc := sin(_ads_blend * PI)
+	var target_gun_pos := hip_pose.lerp(ads_v + Vector3(0.0, _land_x * 0.012, _wall_pullback * 0.05), _ads_blend)
+	target_gun_pos += Vector3(ads_arc * 0.007, -ads_arc * 0.019 - _seat_x * 0.018 * _ads_blend, _seat_x * 0.035 * _ads_blend)
+	var kick_m := lerpf(1.0, 0.46, _ads_blend)
+	var dusk_kick_pos := Vector3(0.0, _kick_y * kick_m, lerpf(_kick_z, clampf(_kick_z * 0.86, -0.012, 0.027), _ads_blend))
+	target_gun_pos += Vector3((sway_offset.x + _sway_sy * 0.05) * sway_damp, (sway_offset.y - _sway_sx * 0.05) * sway_damp, 0.0) + recoil_pos + dusk_kick_pos + rel_pos + breath_v
 	var base_rot := hip_rot_rad.lerp(Vector3.ZERO, _ads_blend)
 	var target_gun_rot := Vector3(
-		base_rot.x + recoil_rot.x - 0.18 * sprint_blend - 0.06 * _slide_blend + rel_rot.x + landing_spring * 0.7 + _wall_pullback * 0.16,
-		base_rot.y + 0.56 * sprint_blend + 0.18 * _slide_blend * (1.0 - _ads_blend) + recoil_rot.y + rel_rot.y - sway_offset.x * 1.3 * (1.0 - _ads_blend * 0.65) + _wall_pullback * 0.14,
-		base_rot.z + strafe_tilt * (1.0 - _ads_blend * 0.75) + recoil_rot.z + rel_rot.z + 0.28 * sprint_blend - 0.42 * _slide_blend * (1.0 - _ads_blend)
+		base_rot.x + recoil_rot.x + _kick_p * lerpf(1.0, 0.29, _ads_blend) - 0.16 * x_spr - 0.06 * _slide_blend - ads_arc * 0.016 + bob_rx + breath_rot.x + _sway_sx * 0.65 * sway_damp + rel_rot.x + 0.45 * wall_o,
+		base_rot.y + 0.74 * x_spr + 0.18 * _slide_blend * (1.0 - _ads_blend) + recoil_rot.y + _kick_yaw * lerpf(1.0, 0.32, _ads_blend) + bob_ry + breath_rot.y + _sway_sy * 0.65 * sway_damp + rel_rot.y + 0.35 * wall_o,
+		base_rot.z + strafe_tilt * (1.0 - _ads_blend * 0.75) + recoil_rot.z + _kick_r * lerpf(1.0, 0.72, _ads_blend) + 0.34 * x_spr - 0.07 * _crouch_blend * (1.0 - _ads_blend) - 0.42 * _slide_blend * (1.0 - _ads_blend) - ads_arc * 0.085 - _lean_lag_x * 0.07 - lean_d * 0.12 + bob_rz + _sway_sz * 0.55 * sway_damp + rel_rot.z
 	)
 
-	var piv_spd := 34.0 if _melee_anim_t > 0.0 else 22.0
+	var piv_spd := 34.0 if _melee_anim_t > 0.0 else 26.0
 	weapon_pivot.position = weapon_pivot.position.lerp(target_gun_pos, clampf(dt * piv_spd, 0.0, 1.0))
 	weapon_pivot.rotation = weapon_pivot.rotation.lerp(target_gun_rot, clampf(dt * piv_spd, 0.0, 1.0))
+	# Feed real-time collimated optical parallax vectors to Duskline Red Dot / Holo lens shader
+	if is_instance_valid(_optic_lens_mi) and _optic_shader_mat != null and is_instance_valid(camera):
+		var ob := _optic_lens_mi.global_transform.basis
+		_optic_shader_mat.set_shader_parameter("u_axis_f", (-ob.z).normalized())
+		_optic_shader_mat.set_shader_parameter("u_axis_r", ob.x.normalized())
+		_optic_shader_mat.set_shader_parameter("u_axis_u", ob.y.normalized())
+		_optic_shader_mat.set_shader_parameter("u_eye", camera.global_position)
+		_optic_shader_mat.set_shader_parameter("u_aimed", _ads_blend)
 	var hide_for_scope := (cur_w_type == "sniper" and _ads_blend > 0.72 and not reloading)
 	if is_instance_valid(weapon_pivot):
 		weapon_pivot.visible = (not third_person) and (not downed) and (not hide_for_scope)
@@ -905,6 +1022,13 @@ func try_shoot() -> void:
 	var vel_m := (0.68 if aiming else 0.98) if is_auto else (0.76 if aiming else 1.15)
 	recoil_pos_vel += Vector3(0.0, 0.028 + v_kick * 1.15, 0.30 + z_kick * 8.2) * vel_m
 	recoil_rot_vel += Vector3(0.30 + v_kick * 6.0, randf_range(-0.08, 0.08) * (0.16 + v_kick * 3.0), randf_range(-0.11, 0.11) * (0.18 + v_kick * 3.0)) * vel_m
+	# Duskline 6-DOF spring recoil impulses (snappy kickback + pitch/yaw/roll jitter)
+	var d_k := 1.45 if (wtype == "shotgun" or wtype == "sniper") else (0.95 if is_auto else 1.15)
+	_kick_zv += (0.58 + z_kick * 10.0) * d_k
+	_kick_yv += (0.14 + v_kick * 3.5) * d_k
+	_kick_pv += (1.15 + v_kick * 22.0) * d_k
+	_kick_yawv += randf_range(-0.45, 0.45) * d_k
+	_kick_rv += randf_range(-0.85, 0.85) * d_k
 
 	var skin := GameData.get_weapon_skin(current_weapon)
 	var effect := str(skin["effect"])
@@ -1154,6 +1278,7 @@ func start_reload() -> void:
 	var tact := 0.85 if int(a["mag"]) > 0 else 1.0
 	reload_duration = float(st["reload"]) * tact
 	reload_stage = 0
+	_reload_bump_stage = 0
 	if hands_anim and hands_anim.has_animation("ReloadMag"):
 		hands_anim.stop()
 		hands_anim.speed_scale = clampf(0.85 / maxf(0.25, reload_duration), 0.35, 2.2)
@@ -2188,15 +2313,9 @@ func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail
 	_add_sight_part(sroot, top_bm, _s_sight_frame_mat, Vector3(0.0, win_cy + 0.013, sight_z))
 	var glass_qm := QuadMesh.new()
 	glass_qm.size = Vector2(0.026, 0.023)
-	_add_sight_part(sroot, glass_qm, _s_sight_glass_mat, Vector3(0.0, win_cy, sight_z))
-	# Glowing center reticle dot aligned mathematically with camera center on ADS
-	var dot_mat := _s_sight_pap_mat if is_pap else (_s_sight_cyan_mat if wep_id == "energy" else _s_sight_red_mat)
-	var ret_sm := SphereMesh.new()
-	ret_sm.radius = 0.00145
-	ret_sm.height = 0.0029
-	ret_sm.radial_segments = 8
-	ret_sm.rings = 4
-	_add_sight_part(sroot, ret_sm, dot_mat, Vector3(0.0, win_cy, sight_z))
+	var optic_col := Color("#e879f9") if is_pap else (Color("#38bdf8") if wep_id == "energy" else _get_sight_mode_color())
+	_optic_shader_mat = _build_duskline_optic_material(optic_col, 1.0 if _sight_mode >= 1 else 0.0)
+	_optic_lens_mi = _add_sight_part(sroot, glass_qm, _optic_shader_mat, Vector3(0.0, win_cy, sight_z))
 	return win_cy
 
 func _build_weapon_detail_textures() -> void:
@@ -2235,16 +2354,127 @@ func _detect_floor_surface() -> String:
 				return str(c.get_meta("surface"))
 	return "concrete"
 
+func _step_dusk_spring(x: float, v: float, target: float, omega: float, zeta: float, dt: float) -> Vector2:
+	var f := 1.0 + 2.0 * dt * zeta * omega
+	var oo := omega * omega
+	var hoo := dt * oo
+	var hhoo := dt * hoo
+	var det_inv := 1.0 / (f + hhoo)
+	var nx := (f * x + dt * v + hhoo * target) * det_inv
+	var nv := (v + hoo * (target - x)) * det_inv
+	return Vector2(nx, nv)
+
+func _get_sight_mode_color() -> Color:
+	var cols := [Color("#ff1828"), Color("#ff5218"), Color("#22ff66")]
+	return cols[_sight_mode % cols.size()]
+
+static var _s_dusk_optic_shader: Shader = null
+
+func _build_duskline_optic_material(mark_col: Color, kind_f: float) -> ShaderMaterial:
+	if _s_dusk_optic_shader == null:
+		_s_dusk_optic_shader = Shader.new()
+		_s_dusk_optic_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+
+uniform vec3 u_axis_f = vec3(0.0, 0.0, -1.0);
+uniform vec3 u_axis_r = vec3(1.0, 0.0, 0.0);
+uniform vec3 u_axis_u = vec3(0.0, 1.0, 0.0);
+uniform vec3 u_eye = vec3(0.0);
+uniform vec3 u_mark_color = vec3(1.0, 0.08, 0.06);
+uniform float u_kind = 0.0;
+uniform float u_aimed = 0.0;
+
+varying vec3 v_world;
+
+float mkBand(float d, float hw, float px) {
+	return clamp((hw - d) / px + 0.5, 0.0, 1.0) - clamp((-hw - d) / px + 0.5, 0.0, 1.0);
+}
+float mkDisc(float r, float R, float px) {
+	return clamp((R - r) / px + 0.5, 0.0, 1.0);
+}
+float mkBar(vec2 p, float lo, float hi, float hw, float px) {
+	return mkBand(p.y, hw, px) * clamp(min(p.x - lo, hi - p.x) / px + 0.5, 0.0, 1.0);
+}
+
+vec2 mkRed(vec2 a, float px) {
+	float R = 0.0026;
+	float r = length(a);
+	float core = mkDisc(r, R, px);
+	float d = max(r - R, 0.0);
+	float ang = atan(a.y, a.x);
+	float spikes = pow(abs(cos(ang * 3.0 + 0.45)), 72.0) * exp(-d / 0.0032) * 0.18;
+	float halo = exp(-d / 0.0010) * 0.90 + exp(-d / 0.0036) * 0.28 + spikes;
+	return vec2(core, halo);
+}
+
+vec2 mkHolo(vec2 a, float px) {
+	float R = 0.0148;
+	float LW = 0.00056;
+	float TW = 0.00062;
+	float DOT = 0.00120;
+	float r = length(a);
+	float ring = mkBand(r - R, LW, px);
+	vec2 up = vec2(a.y, a.x);
+	vec2 down = vec2(-a.y, a.x);
+	vec2 right = vec2(a.x, a.y);
+	vec2 left = vec2(-a.x, a.y);
+	float ticks = max(max(mkBar(up, R - 0.0029, R + 0.0029, TW, px), mkBar(down, R - 0.0029, R + 0.0050, TW, px)),
+		max(mkBar(right, R - 0.0029, R + 0.0029, TW, px), mkBar(left, R - 0.0029, R + 0.0029, TW, px)));
+	float dot_c = mkDisc(r, DOT, px);
+	float h1 = length(a - vec2(0.0, -0.0056));
+	float h2 = length(a - vec2(0.0, -0.0090));
+	float pips = max(mkDisc(h1, 0.00056, px), mkDisc(h2, 0.00044, px) * 0.85);
+	float core = clamp(max(max(ring, ticks), max(dot_c, pips)), 0.0, 1.0);
+	float dr = max(abs(r - R) - LW, 0.0);
+	float dd = max(r - DOT, 0.0);
+	float halo = exp(-dr / 0.00085) * 0.55 + exp(-dd / 0.00095) * 0.65;
+	return vec2(core, halo);
+}
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 d = normalize(v_world - u_eye);
+	float f = dot(d, u_axis_f);
+	vec3 glass_tint = vec3(0.42, 0.72, 0.92);
+	float base_a = mix(0.11, 0.06, u_aimed);
+	if (f < 0.35) {
+		ALBEDO = glass_tint;
+		ALPHA = base_a;
+	} else {
+		vec2 a = vec2(dot(d, u_axis_r), dot(d, u_axis_u)) / f;
+		float px = max(length(fwidth(a)) * 0.85, 0.00035);
+		vec2 mk = u_kind < 0.5 ? mkRed(a, px) : mkHolo(a, px);
+		float glow = mk.x * 2.2 + mk.y * 0.85;
+		vec3 ret_col = mix(u_mark_color, vec3(1.0), mk.x * 0.55);
+		ALBEDO = mix(glass_tint, ret_col * 1.65, clamp(glow, 0.0, 1.0));
+		ALPHA = clamp(base_a + mk.x * 0.95 + mk.y * 0.45, 0.0, 1.0);
+	}
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = _s_dusk_optic_shader
+	sm.set_shader_parameter("u_mark_color", Vector3(mark_col.r, mark_col.g, mark_col.b))
+	sm.set_shader_parameter("u_kind", kind_f)
+	return sm
+
 func _cycle_sight_mode() -> void:
 	_sight_mode = (_sight_mode + 1) % 3
 	_ensure_sight_materials()
-	var mode_names := ["RED DOT", "HOLO ÂMBAR", "TÁTICO VERDE"]
-	var cols := [Color("#ff1128"), Color("#f59e0b"), Color("#22c55e")]
+	var mode_names := ["RED DOT ÓPTICO", "HOLO EOTECH", "HOLO TÁTICO VERDE"]
+	var col := _get_sight_mode_color()
 	if _s_sight_red_mat != null:
-		_s_sight_red_mat.albedo_color = cols[_sight_mode]
-		_s_sight_red_mat.emission = cols[_sight_mode]
+		_s_sight_red_mat.albedo_color = col
+		_s_sight_red_mat.emission = col
+	if _optic_shader_mat != null:
+		_optic_shader_mat.set_shader_parameter("u_mark_color", Vector3(col.r, col.g, col.b))
+		_optic_shader_mat.set_shader_parameter("u_kind", 1.0 if _sight_mode >= 1 else 0.0)
+	_seat_vel += 0.55
 	AudioSynth.play_sight_swap()
-	emit_signal("game_message", "MIRA ÓPTICA: %s [T]" % mode_names[_sight_mode], cols[_sight_mode])
+	emit_signal("game_message", "MIRA ÓPTICA: %s [T]" % mode_names[_sight_mode], col)
 
 func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictionary, skin_id: String, is_skin_glb: bool, _is_pap: bool) -> void:
 	var w_entry: Dictionary = GameData.WEAPONS.get(current_weapon, {})
