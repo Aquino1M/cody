@@ -81,6 +81,7 @@ func _build_ui_and_3d() -> void:
 	_build_military_vitrine_stage()
 
 	_cam = Camera3D.new()
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cam.fov = 52.0
 	_cam.near = 0.03
 	_stage_root.add_child(_cam)

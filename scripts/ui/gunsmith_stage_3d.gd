@@ -227,6 +227,7 @@ func _build_stage() -> void:
 			})
 
 	_cam = Camera3D.new()
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cam.fov = 40.0
 	_cam.near = 0.03
 	_cam.position = Vector3(0.0, 0.22, DEFAULT_ZOOM)

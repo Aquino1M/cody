@@ -99,6 +99,7 @@ func _ensure_studio() -> void:
 		_stage.add_child(kicker_l)
 
 	_cam = Camera3D.new()
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cam.fov = 34.0
 	_cam.near = 0.05
 	_cam.position = Vector3(0.0, 0.06, 1.42)
@@ -539,6 +540,7 @@ static func make_live_showcase(min_size: Vector2, weapon_id: String, skin_id: St
 	st.add_child(l2)
 
 	var cam := Camera3D.new()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cam.fov = 36.0
 	cam.near = 0.04
 	cam.position = Vector3(0.0, 0.05, 1.38 if show_weapon else 1.24)

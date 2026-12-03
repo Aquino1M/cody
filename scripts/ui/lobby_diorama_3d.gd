@@ -172,6 +172,7 @@ func _build_viewport() -> void:
 	_world.add_child(_beacon_omni)
 
 	_cam = Camera3D.new()
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cam.fov = 44.0
 	_cam.near = 0.06
 	_cam.position = _base_cam_pos

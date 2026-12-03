@@ -100,6 +100,7 @@ class MarketStage3D extends SubViewportContainer:
 		stage.add_child(fill_l)
 
 		var cam := Camera3D.new()
+		cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		cam.fov = 34.0
 		cam.near = 0.04
 		cam.position = Vector3(0.0, 0.02, 1.54)
@@ -224,6 +225,7 @@ class InspectStage3D extends SubViewportContainer:
 		stage.add_child(_fill_l)
 
 		_cam = Camera3D.new()
+		_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_cam.fov = 38.0
 		_cam.near = 0.03
 		_cam.position = Vector3(0.0, 0.03, _zoom)
