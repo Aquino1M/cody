@@ -28,10 +28,10 @@ const MAP_DOSSIER_META := {
 		"tags": ["CAMPUS ISOLADO", "2 PORTAS • 4 PERKS", "COMBATE CQB"],
 	},
 	"tacos": {
-		"sector": "SETOR 03 // DISTRITO",
-		"short": "TAQUERIA EL MUERTO",
-		"accent": Color("#fb7185"),
-		"tags": ["ZONA URBANA ABERTA", "RUA & FACHADA", "4 PERKS ATIVOS"],
+		"sector": "SETOR 03 // DEPOT 9",
+		"short": "DUSKLINE DEPOT 9",
+		"accent": Color("#f59e0b"),
+		"tags": ["PÁTIO FERROVIÁRIO", "BARRIS EXPLOSIVOS", "TORRETA SENTINELA"],
 	},
 	"metro": {
 		"sector": "SETOR 04 // SUBSOLO",

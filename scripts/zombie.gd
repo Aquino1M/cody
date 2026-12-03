@@ -814,6 +814,7 @@ func apply_damage(amount: float, is_headshot: bool, effect: String = "normal", a
 						if last_attacker and last_attacker.has_method("award_combat_event"):
 							last_attacker.award_combat_event(55, sub_killed, false, last_weapon_id, sibling.global_position + Vector3.UP, true)
 		AudioSynth.play_zombie_hurt()
+		AudioSynth.play_body_fall(global_position)
 		emit_signal("zombie_died", self, global_position, false)
 		_apply_zombie_tint(_type_tint, Color(0, 0, 0, 0), "base")
 		if anim_player and _death_anim != "":
@@ -865,6 +866,7 @@ func trigger_remote_death() -> void:
 			em.visible = false
 	_apply_zombie_tint(_type_tint, Color(0, 0, 0, 0), "base")
 	AudioSynth.play_zombie_hurt()
+	AudioSynth.play_body_fall(global_position)
 	if anim_player and _death_anim != "":
 		anim_player.active = true
 		anim_player.speed_scale = 1.15

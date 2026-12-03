@@ -71,6 +71,9 @@ var _world_env: WorldEnvironment = null
 var net_ping_ms: int = 0
 var _last_rx_tick_ms: int = 0
 var _flicker_lights: Array[Dictionary] = []
+var _explosive_barrels: Array[Dictionary] = []
+var _water_puddles: Array[Dictionary] = []
+var _sentry_turret: Dictionary = {}
 var _dust_mm: MultiMeshInstance3D = null
 var _dust_data: Array[Dictionary] = []
 var _story_beacons: Array[MeshInstance3D] = []
@@ -153,6 +156,7 @@ func _ready() -> void:
 		NetService.revive_received.connect(_on_net_revive)
 	if not NetService.is_multiplayer_match() or NetService.is_host():
 		_start_round(1)
+	AudioSynth.play_map_ambient(map_id)
 	ZombieSDK.record_match_start(map_id)
 
 ## Subclasses override to return their GameData.MAPS key
@@ -1187,6 +1191,27 @@ void fragment() {
 	pap_node.position = map_cfg["pap_pos"]
 	_build_pack_a_punch_visuals(pap_node)
 	interactables_root.add_child(pap_node)
+
+	# Ensure every map gets Duskline's Shootable Explosive Red Barrels + Tactical Sentry Turret Pad
+	if _explosive_barrels.is_empty():
+		var sp_c: Vector3 = map_cfg.get("spawn_pos", Vector3.ZERO)
+		var fallback_b: Array[Vector3] = [
+			sp_c + Vector3(5.5, 0.0, -5.5),
+			sp_c + Vector3(-5.5, 0.0, -5.5),
+			sp_c + Vector3(6.0, 0.0, 4.5),
+			sp_c + Vector3(-6.0, 0.0, 4.5),
+		]
+		var safe_b: Array[Vector3] = []
+		for bp in fallback_b:
+			if _is_point_in_floor_xz(bp, 1.8):
+				safe_b.append(bp)
+		if not safe_b.is_empty():
+			_spawn_explosive_barrels(safe_b)
+	if _sentry_turret.is_empty():
+		var sp_t: Vector3 = map_cfg.get("spawn_pos", Vector3.ZERO) + Vector3(3.8, 0.0, -2.6)
+		if _is_point_in_floor_xz(sp_t, 1.5):
+			_setup_sentry_turret_pad(sp_t, 0.0)
+
 	_validate_map_geometry()
 	_verify_map_machines_present()
 
@@ -1628,6 +1653,8 @@ func _process(delta: float) -> void:
 		emit_signal("powerup_changed", active_powerups)
 	_update_mystery_box(dt)
 	_update_aaa_horror_details(dt)
+	_update_explosive_barrels(dt)
+	_update_sentry_turret(dt)
 
 	for i in range(world_powerups.size() - 1, -1, -1):
 		var pw: Dictionary = world_powerups[i]
@@ -1692,6 +1719,8 @@ func _process(delta: float) -> void:
 						player.hp = minf(player.max_hp, player.hp + 20.0)
 					player.emit_signal("stats_changed")
 					_start_round(GameData.match_round + 1)
+					if GameData.match_round % 2 == 1:
+						_respawn_explosive_barrels()
 
 func _living_zombies_count() -> int:
 	var n := 0
@@ -2084,6 +2113,14 @@ var _exp_pool_idx: int = 0
 
 func trigger_explosion(pos: Vector3, radius: float, dmg: float, attacker: Node = null) -> void:
 	AudioSynth.play_explosion()
+	if is_instance_valid(player):
+		var p_dist := player.global_position.distance_to(pos)
+		if p_dist < 11.0:
+			var shake_amt := clampf(1.0 - p_dist / 11.0, 0.15, 0.85)
+			if player.has_method("add_screen_shake"):
+				player.add_screen_shake(shake_amt * 0.45)
+			if p_dist < 6.5:
+				AudioSynth.play_tinnitus()
 	if _shared_exp_mesh == null:
 		_shared_exp_mesh = SphereMesh.new()
 		_shared_exp_mesh.radius = 0.5
@@ -2169,6 +2206,13 @@ func _find_best_interactable(p_pos: Vector3) -> Dictionary:
 		if dist < 3.6 and dist < best_d:
 			best_d = dist
 			best = {"kind": "pap"}
+	if not _sentry_turret.is_empty() and not bool(_sentry_turret.get("active", false)):
+		var sn: Node3D = _sentry_turret.get("node", null)
+		if is_instance_valid(sn):
+			var dist := _dist_xz(p_pos, sn.global_position)
+			if dist < 3.6 and dist < best_d:
+				best_d = dist
+				best = {"kind": "sentry"}
 	for w in windows:
 		var wz := str(w["zone"])
 		if wz != "start" and not bool(unlocked_zones.get(wz, false)):
@@ -2234,6 +2278,8 @@ func get_nearest_interactable_prompt(p_pos: Vector3) -> String:
 			return "[E] CAIXA MISTERIOSA • $ 950"
 		"pap":
 			return "[E] PACK-A-PUNCH • $ 5000"
+		"sentry":
+			return "[E] ATIVAR TORRETA SENTINELA (60s) • $ 2500"
 		"window":
 			var w: Dictionary = best["ref"]
 			return "[SEGURE E] REPARAR JANELA (%d/4) • +10 PTS" % int(w.get("boards", 0))
@@ -2361,6 +2407,8 @@ func try_interact(p: CharacterBody3D) -> void:
 			AudioSynth.play_purchase(true)
 			p.emit_signal("game_message", "PACK-A-PUNCH: %s!" % str(GameData.WEAPONS[p.current_weapon]["pap_name"]), Color("#e879f9"))
 			p.emit_signal("stats_changed")
+		"sentry":
+			_activate_sentry_turret(p)
 		"window":
 			var w: Dictionary = best["ref"]
 			_repair_one_board(w, p)
@@ -2557,6 +2605,9 @@ func _exit_tree() -> void:
 	_explosions.clear()
 	_exp_pool.clear()
 	_flicker_lights.clear()
+	_explosive_barrels.clear()
+	_water_puddles.clear()
+	_sentry_turret.clear()
 	_story_beacons.clear()
 	_dust_data.clear()
 	world_powerups.clear()
@@ -2579,7 +2630,7 @@ func _apply_world_atmosphere() -> void:
 	var amb_colors := {
 		"hospital": Color("#4c6a76"),
 		"escola": Color("#5a5750"),
-		"tacos": Color("#5c4a40"),
+		"tacos": Color("#7c624e"),
 		"metro": Color("#52667c"),
 	}
 	env.ambient_light_color = amb_colors.get(map_id, Color("#4e5e70"))
@@ -2600,13 +2651,13 @@ func _apply_world_atmosphere() -> void:
 	var fog_colors := {
 		"hospital": Color("#11212c"),
 		"escola": Color("#211a14"),
-		"tacos": Color("#151120"),
+		"tacos": Color("#2a1c14"),
 		"metro": Color("#182434"),
 	}
 	var fog_dens := {
 		"hospital": 0.0125,
 		"escola": 0.0115,
-		"tacos": 0.010,
+		"tacos": 0.0068,
 		"metro": 0.0082,
 	}
 	env.fog_enabled = gq >= 1
@@ -2619,6 +2670,9 @@ func _apply_world_atmosphere() -> void:
 
 func _setup_aaa_horror_details() -> void:
 	_flicker_lights.clear()
+	_explosive_barrels.clear()
+	_water_puddles.clear()
+	_sentry_turret.clear()
 	_story_beacons.clear()
 	_dust_data.clear()
 	if is_instance_valid(_dust_mm):
@@ -3327,3 +3381,282 @@ func _on_net_zombie_hit(z_idx: int, dmg: float, is_head: bool, effect: String, w
 		if is_instance_valid(z) and int(z.get_meta("net_id", -1)) == z_idx and z.has_method("apply_damage"):
 			z.apply_damage(safe_dmg, is_head, effect, null, wep_id)
 			break
+
+# ─── DUSKLINE AAA SYSTEMS: EXPLOSIVE BARRELS, WATER PUDDLES & AUTOMATED SENTRY TURRET ───
+
+func is_in_water_puddle(pos: Vector3) -> bool:
+	if pos.y > 0.45:
+		return false
+	for p in _water_puddles:
+		var dx := (pos.x - float(p["x"])) / maxf(0.2, float(p["rx"]))
+		var dz := (pos.z - float(p["z"])) / maxf(0.2, float(p["rz"]))
+		if dx * dx + dz * dz <= 1.0:
+			return true
+	return false
+
+var _shared_barrel_mat: StandardMaterial3D = null
+
+func _spawn_explosive_barrels(positions: Array[Vector3]) -> void:
+	var b_sc: PackedScene = ResourceLoader.load("res://assets/models/maps/depot9/depot9_barrel.glb") as PackedScene if ResourceLoader.exists("res://assets/models/maps/depot9/depot9_barrel.glb") else null
+	if _shared_barrel_mat == null:
+		_shared_barrel_mat = StandardMaterial3D.new()
+		var bt := ResourceLoader.load("res://assets/maps/depot9/tex/p/Barrel_01/Barrel_01_explosive_diff_1k.webp") if ResourceLoader.exists("res://assets/maps/depot9/tex/p/Barrel_01/Barrel_01_explosive_diff_1k.webp") else null
+		if bt is Texture2D:
+			_shared_barrel_mat.albedo_texture = bt
+			_shared_barrel_mat.albedo_color = Color.WHITE
+		else:
+			_shared_barrel_mat.albedo_color = Color("#dc2626")
+		_shared_barrel_mat.metallic = 0.45
+		_shared_barrel_mat.roughness = 0.48
+		if OS.has_feature("web"):
+			_shared_barrel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+			_shared_barrel_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	for idx in positions.size():
+		var bp := positions[idx]
+		var root := Node3D.new()
+		root.name = "ExplosiveBarrel_%d" % idx
+		root.position = bp
+		if b_sc != null:
+			var inst := b_sc.instantiate()
+			_apply_barrel_mat(inst, _shared_barrel_mat)
+			root.add_child(inst)
+		else:
+			var bmi := MeshInstance3D.new()
+			var cy := CylinderMesh.new()
+			cy.top_radius = 0.28
+			cy.bottom_radius = 0.28
+			cy.height = 0.88
+			bmi.mesh = cy
+			bmi.material_override = _shared_barrel_mat
+			bmi.position.y = 0.44
+			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(bmi)
+		var area := Area3D.new()
+		area.collision_layer = 8
+		area.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = 0.34
+		sh.height = 0.94
+		cs.shape = sh
+		cs.position.y = 0.47
+		area.add_child(cs)
+		root.add_child(area)
+		interactables_root.add_child(root)
+		var entry := {"node": root, "area": area, "pos": bp, "alive": true, "ignited": false, "fuse": 0.0, "attacker": null}
+		area.set_meta("explosive_barrel", entry)
+		_explosive_barrels.append(entry)
+
+func _apply_barrel_mat(n: Node, mat: StandardMaterial3D) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = mat
+	for ch in n.get_children():
+		_apply_barrel_mat(ch, mat)
+
+func hit_explosive_barrel(entry: Dictionary, attacker: Node = null) -> void:
+	if not bool(entry.get("alive", false)) or bool(entry.get("ignited", false)):
+		return
+	entry["ignited"] = true
+	entry["fuse"] = 0.16
+	entry["attacker"] = attacker if attacker != null else player
+	var bn: Node3D = entry.get("node", null)
+	if is_instance_valid(bn):
+		AudioSynth.play_barrel_ignite(bn.global_position)
+
+func _update_explosive_barrels(dt: float) -> void:
+	for entry in _explosive_barrels:
+		if bool(entry.get("alive", false)) and bool(entry.get("ignited", false)):
+			entry["fuse"] = float(entry["fuse"]) - dt
+			if float(entry["fuse"]) <= 0.0:
+				entry["alive"] = false
+				entry["ignited"] = false
+				var bn: Node3D = entry.get("node", null)
+				var ar: Area3D = entry.get("area", null)
+				if is_instance_valid(bn):
+					bn.visible = false
+				if is_instance_valid(ar):
+					ar.collision_layer = 0
+				var bpos: Vector3 = entry["pos"]
+				trigger_explosion(bpos + Vector3(0.0, 0.5, 0.0), 7.8, 680.0, entry.get("attacker", player))
+				# Chain-ignite any nearby explosive barrels within 6.5m!
+				for other in _explosive_barrels:
+					if other != entry and bool(other.get("alive", false)) and not bool(other.get("ignited", false)):
+						if (other["pos"] as Vector3).distance_to(bpos) <= 6.5:
+							hit_explosive_barrel(other, entry.get("attacker", player))
+
+func _respawn_explosive_barrels() -> void:
+	for entry in _explosive_barrels:
+		if not bool(entry.get("alive", false)):
+			entry["alive"] = true
+			entry["ignited"] = false
+			entry["fuse"] = 0.0
+			var bn: Node3D = entry.get("node", null)
+			var ar: Area3D = entry.get("area", null)
+			if is_instance_valid(bn):
+				bn.visible = true
+			if is_instance_valid(ar):
+				ar.collision_layer = 8
+
+func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
+	var root := Node3D.new()
+	root.name = "SentryTurretPad"
+	root.position = pos
+	root.rotation.y = yaw
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = Color("#1e293b")
+	base_mat.metallic = 0.72
+	base_mat.roughness = 0.36
+	var accent_mat := StandardMaterial3D.new()
+	accent_mat.albedo_color = Color("#f59e0b")
+	accent_mat.emission_enabled = true
+	accent_mat.emission = Color("#f59e0b")
+	accent_mat.emission_energy_multiplier = 2.0
+	var ped := MeshInstance3D.new()
+	var pcm := CylinderMesh.new()
+	pcm.top_radius = 0.24
+	pcm.bottom_radius = 0.42
+	pcm.height = 0.92
+	pcm.radial_segments = 8
+	ped.mesh = pcm
+	ped.material_override = base_mat
+	ped.position.y = 0.46
+	ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ped)
+	var head := Node3D.new()
+	head.position = Vector3(0.0, 1.08, 0.0)
+	var body_mi := MeshInstance3D.new()
+	var bbm := BoxMesh.new()
+	bbm.size = Vector3(0.42, 0.28, 0.56)
+	body_mi.mesh = bbm
+	body_mi.material_override = base_mat
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(body_mi)
+	for bx in [-0.11, 0.11]:
+		var bar := MeshInstance3D.new()
+		var bcy := CylinderMesh.new()
+		bcy.top_radius = 0.032
+		bcy.bottom_radius = 0.038
+		bcy.height = 0.72
+		bcy.radial_segments = 8
+		bar.mesh = bcy
+		bar.material_override = base_mat
+		bar.rotation_degrees.x = 90.0
+		bar.position = Vector3(bx, 0.0, -0.52)
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(bar)
+	var eye := MeshInstance3D.new()
+	var esm := BoxMesh.new()
+	esm.size = Vector3(0.14, 0.08, 0.06)
+	eye.mesh = esm
+	eye.material_override = accent_mat
+	eye.position = Vector3(0.0, 0.12, -0.28)
+	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(eye)
+	var laser := MeshInstance3D.new()
+	var lbm := BoxMesh.new()
+	lbm.size = Vector3(0.022, 0.022, 1.0)
+	laser.mesh = lbm
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color("#ef4444")
+	lmat.emission_enabled = true
+	lmat.emission = Color("#ef4444")
+	lmat.emission_energy_multiplier = 3.8
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	laser.material_override = lmat
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.visible = false
+	head.add_child(laser)
+	root.add_child(head)
+	var lbl := _make_world_label("TORRETA SENTINELA\n[E] ATIVAR • $ 2500", Vector3(0.0, 1.72, 0.0), Color("#f59e0b"))
+	lbl.font_size = 28
+	root.add_child(lbl)
+	interactables_root.add_child(root)
+	_sentry_turret = {
+		"node": root, "head": head, "laser": laser, "label": lbl, "eye_mat": accent_mat,
+		"active": false, "timer": 0.0, "fire_cd": 0.0, "owner": null,
+	}
+
+func _activate_sentry_turret(p: CharacterBody3D) -> void:
+	if _sentry_turret.is_empty() or bool(_sentry_turret.get("active", false)):
+		return
+	var cost := 2500
+	if GameData.match_points < cost:
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "DINHEIRO INSUFICIENTE ($ 2500)", Color("#f87171"))
+		return
+	GameData.match_points -= cost
+	_sentry_turret["active"] = true
+	_sentry_turret["timer"] = 60.0
+	_sentry_turret["fire_cd"] = 0.25
+	_sentry_turret["owner"] = p
+	var sn: Node3D = _sentry_turret["node"]
+	AudioSynth.play_purchase(true)
+	AudioSynth.play_turret_event("mach_wake", sn.global_position)
+	p.emit_signal("game_message", "TORRETA SENTINELA ATIVADA (60s)!", Color("#22c55e"))
+	p.emit_signal("stats_changed")
+
+func _update_sentry_turret(dt: float) -> void:
+	if _sentry_turret.is_empty() or not bool(_sentry_turret.get("active", false)):
+		return
+	var sn: Node3D = _sentry_turret.get("node", null)
+	var head: Node3D = _sentry_turret.get("head", null)
+	var laser: MeshInstance3D = _sentry_turret.get("laser", null)
+	var lbl: Label3D = _sentry_turret.get("label", null)
+	if not is_instance_valid(sn) or not is_instance_valid(head):
+		return
+	_sentry_turret["timer"] = float(_sentry_turret["timer"]) - dt
+	if float(_sentry_turret["timer"]) <= 0.0:
+		_sentry_turret["active"] = false
+		if is_instance_valid(laser):
+			laser.visible = false
+		if is_instance_valid(lbl):
+			lbl.text = "TORRETA SENTINELA\n[E] ATIVAR • $ 2500"
+			lbl.modulate = Color("#f59e0b")
+		AudioSynth.play_turret_event("mach_die", sn.global_position)
+		return
+	if is_instance_valid(lbl):
+		lbl.text = "TORRETA ATIVA • %ds" % int(ceil(float(_sentry_turret["timer"])))
+		lbl.modulate = Color("#22c55e")
+	var best_z: CharacterBody3D = null
+	var best_d := 28.0
+	var hpos := head.global_position
+	for z in zombies_root.get_children():
+		if is_instance_valid(z) and z is CharacterBody3D and not (z.has_method("is_dead") and z.is_dead()):
+			var d := hpos.distance_to((z as Node3D).global_position + Vector3(0.0, 1.1, 0.0))
+			if d < best_d:
+				best_d = d
+				best_z = z as CharacterBody3D
+	if best_z != null:
+		var tpos := best_z.global_position + Vector3(0.0, 1.15, 0.0)
+		var to_t := tpos - hpos
+		var target_yaw := atan2(-to_t.x, -to_t.z) - sn.rotation.y
+		head.rotation.y = lerp_angle(head.rotation.y, target_yaw, clampf(dt * 12.0, 0.0, 1.0))
+		if is_instance_valid(laser):
+			laser.visible = true
+			laser.position = Vector3(0.0, 0.0, -best_d * 0.5)
+			laser.scale = Vector3(1.0, 1.0, best_d)
+		_sentry_turret["fire_cd"] = float(_sentry_turret["fire_cd"]) - dt
+		if float(_sentry_turret["fire_cd"]) <= 0.0:
+			_sentry_turret["fire_cd"] = 0.125
+			AudioSynth.play_turret_fire(hpos)
+			var dmg := 999999.0 if float(active_powerups.get("insta_kill", 0.0)) > 0.0 else 52.0
+			var owner_n: Node = _sentry_turret.get("owner", player)
+			var killed: bool = best_z.apply_damage(dmg, false, "normal", owner_n, "rifle")
+			if NetService.is_multiplayer_match() and not NetService.is_host():
+				NetService.send_ws({
+					"op": "hit_zombie",
+					"user": MarketService.get_username(),
+					"z_idx": int(best_z.get_meta("net_id", -1)),
+					"dmg": dmg,
+					"is_head": false,
+					"effect": "normal",
+					"wep_id": "rifle",
+				})
+			if is_instance_valid(owner_n) and owner_n.has_method("award_combat_event"):
+				owner_n.award_combat_event(int(round(dmg)), killed, false, "rifle", tpos, true)
+	else:
+		head.rotation.y += dt * 0.85
+		if is_instance_valid(laser):
+			laser.visible = false

@@ -7,7 +7,7 @@ const MAP_IDS := ["hospital", "escola", "tacos", "metro"]
 const MAP_META := {
 	"hospital": {"short": "HOSPITAL ABANDONADO", "sector": "SETOR 01 // ALA 935", "accent": Color("#22d3ee")},
 	"escola": {"short": "ESCOLA ABANDONADA", "sector": "SETOR 02 // CAMPUS", "accent": Color("#f59e0b")},
-	"tacos": {"short": "TAQUERIA EL MUERTO", "sector": "SETOR 03 // DISTRITO", "accent": Color("#fb7185")},
+	"tacos": {"short": "DUSKLINE DEPOT 9", "sector": "SETOR 03 // DEPOT 9", "accent": Color("#f59e0b")},
 	"metro": {"short": "ESTAÇÃO METRÔ PSX", "sector": "SETOR 04 // SUBSOLO", "accent": Color("#38bdf8")},
 }
 

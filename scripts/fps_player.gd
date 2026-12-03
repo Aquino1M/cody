@@ -71,6 +71,9 @@ var _left_bones: Dictionary = {}
 var _left_fingers: Array[int] = []
 var _left_thumb_bones: Array[int] = []
 var _melee_anim_t: float = 0.0
+var _was_aiming: bool = false
+var _was_low_hp: bool = false
+var _sight_mode: int = 0 # 0=RED DOT, 1=HOLO AMBER, 2=TACTICAL GREEN
 var _arms_scale: float = 0.96
 var _cur_grip_local: Vector3 = Vector3(0.0, -0.025, 0.11)
 var _cur_sight_above_grip: float = 0.095
@@ -460,6 +463,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ek.keycode == KEY_I:
 			start_inspect()
 			return
+		elif ek.keycode == KEY_T:
+			_cycle_sight_mode()
+			return
 	if event.is_action_pressed("inspect"):
 		start_inspect()
 	elif event.is_action_pressed("melee"):
@@ -567,6 +573,9 @@ func _physics_process(delta: float) -> void:
 	var basis := Basis(Vector3.UP, yaw)
 	var wish_dir := (basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var aiming := (not ui_blocked) and Input.is_action_pressed("ads") and not reloading
+	if aiming != _was_aiming:
+		_was_aiming = aiming
+		AudioSynth.play_ads(aiming)
 	if aiming or ((not ui_blocked) and Input.is_action_pressed("shoot")) or reloading:
 		inspecting = false
 	var crouch_held := (not ui_blocked) and (Input.is_action_pressed("crouch") or Input.is_key_pressed(KEY_CTRL))
@@ -638,12 +647,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = lerpf(velocity.z, wish_dir.z * move_speed, clampf(accel * dt, 0.0, 1.0))
 	move_and_slide()
 
-	# Low HP Heartbeat Audio
+	# Low HP Heartbeat Audio + Duskline Breath Recovery
 	if hp > 0.0 and hp <= max_hp * 0.30:
+		_was_low_hp = true
 		_heartbeat_timer -= dt
 		if _heartbeat_timer <= 0.0:
 			_heartbeat_timer = 0.72
 			AudioSynth.play_heartbeat()
+	elif _was_low_hp and hp >= max_hp * 0.55:
+		_was_low_hp = false
+		AudioSynth.play_breath_recover()
 
 	# COD-style gradual HP regeneration after avoiding damage for 4.0s
 	if hp > 0.0 and hp < max_hp:
@@ -664,10 +677,8 @@ func _physics_process(delta: float) -> void:
 		footstep_timer -= dt
 		if footstep_timer <= 0.0:
 			footstep_timer = 0.27 if sprinting else (0.52 if crouch_held else 0.40)
-			if crouch_held:
-				AudioSynth.play_step_crouch()
-			else:
-				AudioSynth.play_tone(125.0 if sprinting else 98.0, 0.032, "noise", 0.14, 55.0)
+			var floor_surf := _detect_floor_surface()
+			AudioSynth.play_surface_step(floor_surf, sprinting, crouch_held)
 	else:
 		_bob_weight = lerpf(_bob_weight, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 
@@ -915,6 +926,9 @@ func try_shoot() -> void:
 	# Do NOT play fps_arms "Fire" animation: it violently snaps DEF-hand.R up/down on every full-auto bullet;
 	# smooth recoil is driven cleanly by the critically-damped recoil_pos/recoil_rot spring on weapon_pivot.
 	AudioSynth.play_gunshot(wtype, is_pap, current_weapon)
+	var max_mag_cur := maxi(1, int(st["mag"]))
+	if int(a["mag"]) > 0 and int(a["mag"]) <= maxi(1, int(ceil(float(max_mag_cur) * 0.25))):
+		AudioSynth.play_low_ammo()
 	if wtype != "energy" and current_weapon != "revolver" and not OS.has_feature("web"):
 		_spawn_shell_casing(wtype)
 
@@ -957,7 +971,14 @@ func try_shoot() -> void:
 			final_end = hit_pos
 			var collider = hit["collider"]
 			var hit_normal: Vector3 = hit["normal"]
-			if collider is Area3D and collider.has_meta("zombie"):
+			if collider is Area3D and collider.has_meta("explosive_barrel"):
+				var b_entry: Dictionary = collider.get_meta("explosive_barrel")
+				if world_ref != null and world_ref.has_method("hit_explosive_barrel"):
+					world_ref.hit_explosive_barrel(b_entry, self)
+				AudioSynth.play_surface_impact("metal", hit_pos)
+				_spawn_wall_debris(hit_pos, hit_normal, dir, true, 3)
+				break
+			elif collider is Area3D and collider.has_meta("zombie"):
 				var z = collider.get_meta("zombie")
 				if collider is CollisionObject3D:
 					excl.append((collider as CollisionObject3D).get_rid())
@@ -996,10 +1017,16 @@ func try_shoot() -> void:
 					seg_start = hit_pos + dir * 0.06
 			else:
 				var cname := str(collider.name) if collider != null else ""
-				var is_metal: bool = ("Door" in cname) or ("Perk" in cname) or ("Box" in cname) or ("Metal" in cname) or ("PackAPunch" in cname) or ("Armory" in cname)
+				var surf := str(collider.get_meta("surface", "")) if (collider != null and collider.has_meta("surface")) else ""
+				if world_ref != null and world_ref.has_method("is_in_water_puddle") and world_ref.is_in_water_puddle(hit_pos):
+					surf = "water"
+				var is_metal: bool = (surf == "metal") or ("Door" in cname) or ("Perk" in cname) or ("Box" in cname) or ("Metal" in cname) or ("PackAPunch" in cname) or ("Armory" in cname)
+				if surf == "":
+					surf = "metal" if is_metal else "concrete"
 				_spawn_bullet_decal(hit_pos, hit_normal, is_metal)
 				if wall_fx_used < 2:
 					_spawn_wall_debris(hit_pos, hit_normal, dir, is_metal, wall_debris_budget)
+					AudioSynth.play_surface_impact(surf, hit_pos)
 					wall_fx_used += 1
 				if (is_metal or absf(dir.dot(hit_normal)) < 0.78) and not ricochet_played:
 					ricochet_played = true
@@ -1078,6 +1105,7 @@ func award_combat_event(dmg: int, killed: bool, is_head: bool, wep_id: String, w
 	ProgressionService.record_combat_hit(maxi(0, dmg), killed, is_head, wtype, is_utility)
 	var pts := GameData.HIT_POINTS if not is_utility else 0
 	if killed:
+		AudioSynth.play_kill_confirm(is_head)
 		pts += (GameData.HEADSHOT_POINTS if is_head else GameData.KILL_POINTS) + int(sk.get("points_bonus", 0))
 		var heal := int(sk.get("lifesteal", 0))
 		if heal > 0:
@@ -1272,7 +1300,7 @@ func throw_grenade() -> void:
 	g_node.global_position = camera.global_position - camera.global_transform.basis.z * 0.6
 	var vel := (-camera.global_transform.basis.z * 14.5) + Vector3.UP * 4.2
 	_grenades.append({"node": g_node, "vel": vel, "fuse": 1.35})
-	AudioSynth.play_tone(240.0, 0.08, "sine", 0.2, 420.0)
+	AudioSynth.play_grenade_action("grenade_throw")
 	emit_signal("stats_changed")
 
 func start_inspect() -> void:
@@ -1298,7 +1326,7 @@ func take_player_damage(amount: float, source_pos: Vector3 = Vector3.INF) -> voi
 			var fwd := Vector3(-camera.global_transform.basis.z.x, 0.0, -camera.global_transform.basis.z.z).normalized()
 			var rgt := Vector3(camera.global_transform.basis.x.x, 0.0, camera.global_transform.basis.x.z).normalized()
 			emit_signal("directional_damage", atan2(to_src.dot(rgt), to_src.dot(fwd)))
-	AudioSynth.play_tone(92.0, 0.14, "saw", 0.35, 48.0)
+	AudioSynth.play_player_hurt()
 	emit_signal("stats_changed")
 	if hp <= 0.0:
 		var has_alive_ally := false
@@ -2194,7 +2222,65 @@ func _build_weapon_detail_textures() -> void:
 	_s_gun_normal_tex = ImageTexture.create_from_image(bump_img)
 	_s_gun_rough_tex = ImageTexture.create_from_image(rough_img)
 
+func _detect_floor_surface() -> String:
+	if world_ref != null and world_ref.has_method("is_in_water_puddle") and world_ref.is_in_water_puddle(global_position):
+		return "water"
+	var space := get_world_3d().direct_space_state
+	if space != null:
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0.0, 0.25, 0.0), global_position + Vector3(0.0, -0.45, 0.0), 1, [get_rid()])
+		var h := space.intersect_ray(q)
+		if not h.is_empty():
+			var c = h.get("collider", null)
+			if c != null and c.has_meta("surface"):
+				return str(c.get_meta("surface"))
+	return "concrete"
+
+func _cycle_sight_mode() -> void:
+	_sight_mode = (_sight_mode + 1) % 3
+	_ensure_sight_materials()
+	var mode_names := ["RED DOT", "HOLO ÂMBAR", "TÁTICO VERDE"]
+	var cols := [Color("#ff1128"), Color("#f59e0b"), Color("#22c55e")]
+	if _s_sight_red_mat != null:
+		_s_sight_red_mat.albedo_color = cols[_sight_mode]
+		_s_sight_red_mat.emission = cols[_sight_mode]
+	AudioSynth.play_sight_swap()
+	emit_signal("game_message", "MIRA ÓPTICA: %s [T]" % mode_names[_sight_mode], cols[_sight_mode])
+
 func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictionary, skin_id: String, is_skin_glb: bool, _is_pap: bool) -> void:
+	var w_entry: Dictionary = GameData.WEAPONS.get(current_weapon, {})
+	var ext_pbr_tex := str(w_entry.get("pbr_tex", ""))
+	if skin_id == "standard" and ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
+		var pkey := "dusk_pbr_" + current_weapon
+		var pmat: StandardMaterial3D = _s_weapon_mat_cache.get(pkey, null)
+		if pmat == null:
+			pmat = StandardMaterial3D.new()
+			pmat.albedo_texture = ResourceLoader.load(ext_pbr_tex) as Texture2D
+			pmat.roughness = 0.50
+			pmat.metallic = 0.65
+			var ext_arm := str(w_entry.get("pbr_arm", ""))
+			if not OS.has_feature("web") and ext_arm != "" and ResourceLoader.exists(ext_arm):
+				var arm_t := ResourceLoader.load(ext_arm) as Texture2D
+				if arm_t:
+					pmat.roughness_texture = arm_t
+					pmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+					pmat.metallic_texture = arm_t
+					pmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			var ext_nrm := str(w_entry.get("pbr_norm", ""))
+			if not OS.has_feature("web") and ext_nrm != "" and ResourceLoader.exists(ext_nrm):
+				var nrm_t := ResourceLoader.load(ext_nrm) as Texture2D
+				if nrm_t:
+					pmat.normal_enabled = true
+					pmat.normal_texture = nrm_t
+			_s_weapon_mat_cache[pkey] = pmat
+		for m in meshes:
+			if m.mesh == null:
+				continue
+			for s in m.mesh.get_surface_count():
+				var orig := m.mesh.surface_get_material(s)
+				var oname := str(orig.resource_name).to_lower() if orig else ""
+				if not ("glass" in oname) and not ("lens" in oname) and not ("optic" in oname):
+					m.set_surface_override_material(s, pmat)
+		return
 	if is_skin_glb:
 		return
 

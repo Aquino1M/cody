@@ -8,6 +8,7 @@ var _reload_player: AudioStreamPlayer = null
 var _idx: int = 0
 var _idx_3d: int = 0
 var _sfx_cache: Dictionary = {}
+var _sfx_groups: Dictionary = {}
 var _last_play_msec: Dictionary = {}
 var _master_vol: float = 0.85
 
@@ -55,6 +56,166 @@ func _ready() -> void:
 	set_master_volume(float(GameData.save_data.get("master_volume", 0.85)))
 	_prebuild_sfx_cache()
 	_load_real_gun_sfx()
+	_load_duskline_aaa_audio()
+
+func _load_duskline_aaa_audio() -> void:
+	const DL := "res://assets/audio/duskline/"
+	var single_overrides := {
+		"shot_rifle": "fire-1.ogg",
+		"shot_ak47": "mod_heavy-1.ogg",
+		"shot_smg": "smg_fire-1.ogg",
+		"shot_p90": "smg_fire-2.ogg",
+		"shot_shotgun": "shotgun_fire-1.ogg",
+		"shot_deagle": "mod_magnum-1.ogg",
+		"shot_revolver": "mod_magnum-1.ogg",
+		"empty": "dry_click-1.ogg",
+		"low_ammo": "low_ammo-1.ogg",
+		"explosion": "explosion-1.ogg",
+		"nuke_boom": "explosion_far-1.ogg",
+		"tinnitus": "tinnitus-1.ogg",
+		"barrel_fire": "barrel_fire-1.ogg",
+		"ads_in": "ads_in-1.ogg",
+		"ads_out": "ads_out-1.ogg",
+		"sight_swap": "sight_swap-1.ogg",
+		"holo_on": "holo_on-1.ogg",
+		"hit": "confirm_hit-1.ogg",
+		"headshot": "confirm_head-1.ogg",
+		"kill_confirm": "confirm_kill-1.ogg",
+		"ricochet_metal": "ricochet-1.ogg",
+		"ricochet_stone": "hit_concrete-1.ogg",
+		"buy_ok": "shop_buy-1.ogg",
+		"buy_fail": "shop_deny-1.ogg",
+		"jump": "jump-1.ogg",
+		"land": "land-1.ogg",
+		"land_heavy": "body_fall-1.ogg",
+		"slide": "slide-1.ogg",
+		"step_walk": "step_concrete-1.ogg",
+		"step_sprint": "step_concrete-2.ogg",
+		"step_crouch": "cloth-1.ogg",
+		"heartbeat": "heart_low-1.ogg",
+		"breath_recover": "breath_recover-1.ogg",
+		"round_start_sting": "herald-1.ogg",
+		"round_end_sting": "wave_clear-1.ogg",
+		"ui_hover": "ui_hover-1.ogg",
+		"ui_tab": "ui_click-1.ogg",
+		"ui_confirm": "ui_deploy-1.ogg",
+		"ui_back": "ui_back-1.ogg",
+		"weapon_equip": "weapon_raise-1.ogg",
+		"crate_reveal_rare": "crate_rare-1.ogg",
+		"crate_reveal_legendary": "crate_prize-1.ogg",
+		"reload_0": "mag_out-1.ogg",
+		"reload_1": "mag_in-1.ogg",
+		"reload_2": "bolt_release-1.ogg",
+		"reload_3": "charge_release-1.ogg",
+		"grenade_pin": "grenade_pin-1.ogg",
+		"grenade_throw": "grenade_throw-1.ogg",
+		"grenade_bounce": "grenade_bounce-1.ogg",
+		"mach_wake": "mach_wake-1.ogg",
+		"mach_lock": "mach_lock-1.ogg",
+		"mach_ping": "mach_ping-1.ogg",
+		"mach_die": "mach_die-1.ogg",
+		"turret_empty": "turret_empty-1.ogg",
+		"amb_wind": "amb_wind-1.ogg",
+		"amb_room": "amb_room-1.ogg",
+		"amb_boiler": "amb_boiler-1.ogg",
+		"amb_hum": "amb_hum-1.ogg",
+	}
+	for k in single_overrides.keys():
+		var p: String = DL + str(single_overrides[k])
+		if ResourceLoader.exists(p):
+			var st := ResourceLoader.load(p)
+			if st is AudioStream:
+				_sfx_cache[k] = st
+	var groups := {
+		"fire_rifle": ["fire-1.ogg", "fire-2.ogg", "fire-3.ogg"],
+		"fire_smg": ["smg_fire-1.ogg", "smg_fire-2.ogg", "smg_fire-3.ogg"],
+		"fire_shotgun": ["shotgun_fire-1.ogg", "shotgun_fire-2.ogg"],
+		"confirm_hit": ["confirm_hit-1.ogg", "confirm_hit-2.ogg"],
+		"confirm_head": ["confirm_head-1.ogg", "confirm_head-2.ogg"],
+		"confirm_kill": ["confirm_kill-1.ogg", "confirm_kill-2.ogg"],
+		"player_hit": ["player_hit-1.ogg", "player_hit-2.ogg", "hurt-1.ogg", "hurt-2.ogg"],
+		"breath_low": ["breath_low-1.ogg", "breath_low-2.ogg"],
+		"body_fall": ["body_fall-1.ogg", "body_fall-2.ogg"],
+		"explosion": ["explosion-1.ogg", "explosion-2.ogg"],
+		"ricochet": ["ricochet-1.ogg", "ricochet-2.ogg"],
+		"turret_fire": ["turret_fire-1.ogg", "turret_fire-2.ogg"],
+		"step_concrete": ["step_concrete-1.ogg", "step_concrete-2.ogg", "step_concrete-3.ogg"],
+		"step_metal": ["step_metal-1.ogg", "step_metal-2.ogg"],
+		"step_wood": ["step_wood-1.ogg", "step_wood-2.ogg"],
+		"step_sand": ["step_sand-1.ogg", "step_sand-2.ogg"],
+		"step_water": ["step_water-1.ogg", "step_water-2.ogg"],
+		"hit_flesh": ["hit_flesh-1.ogg", "hit_flesh-2.ogg"],
+		"hit_concrete": ["hit_concrete-1.ogg", "hit_concrete-2.ogg"],
+		"hit_metal": ["hit_metal-1.ogg", "hit_metal-2.ogg"],
+		"hit_wood": ["hit_wood-1.ogg"],
+		"hit_glass": ["hit_glass-1.ogg"],
+		"hit_sand": ["hit_sand-1.ogg"],
+		"hit_water": ["hit_water-1.ogg"],
+		"shell_concrete": ["shell_concrete-1.ogg", "shell_concrete-2.ogg"],
+		"shell_metal": ["shell_metal-1.ogg", "shell_metal-2.ogg"],
+	}
+	for gk in groups.keys():
+		var arr: Array[AudioStream] = []
+		for fn in groups[gk]:
+			var p: String = DL + str(fn)
+			if ResourceLoader.exists(p):
+				var st := ResourceLoader.load(p)
+				if st is AudioStream:
+					arr.append(st)
+		if not arr.is_empty():
+			_sfx_groups[gk] = arr
+
+func _play_group(group_key: String, min_interval_ms: int = 0, pitch_jitter: float = 0.05, base_pitch: float = 1.0) -> bool:
+	if _players.is_empty() or not _sfx_groups.has(group_key):
+		return false
+	var arr: Array = _sfx_groups[group_key]
+	if arr.is_empty():
+		return false
+	if min_interval_ms > 0:
+		var now := Time.get_ticks_msec()
+		var last := int(_last_play_msec.get("g_" + group_key, -999999))
+		if now - last < min_interval_ms:
+			return true
+		_last_play_msec["g_" + group_key] = now
+	var wav: AudioStream = arr[randi() % arr.size()]
+	var p: AudioStreamPlayer = null
+	for off in POOL_SIZE:
+		var cand := _players[(_idx + off) % POOL_SIZE]
+		if not cand.playing:
+			p = cand
+			_idx = (_idx + off + 1) % POOL_SIZE
+			break
+	if p == null:
+		p = _players[_idx]
+		_idx = (_idx + 1) % POOL_SIZE
+	p.stream = wav
+	p.pitch_scale = base_pitch * (randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0)
+	p.play()
+	return true
+
+func _play_group_3d(group_key: String, world_pos: Vector3, max_dist: float = 28.0, pitch_jitter: float = 0.06, min_interval_ms: int = 60) -> bool:
+	if _players_3d.is_empty() or DisplayServer.get_name() == "headless" or not _sfx_groups.has(group_key):
+		return false
+	var arr: Array = _sfx_groups[group_key]
+	if arr.is_empty():
+		return false
+	if min_interval_ms > 0:
+		var now := Time.get_ticks_msec()
+		var ck := "g3d_" + group_key
+		var last := int(_last_play_msec.get(ck, -999999))
+		if now - last < min_interval_ms:
+			return true
+		_last_play_msec[ck] = now
+	var p3: AudioStreamPlayer3D = _players_3d[_idx_3d]
+	_idx_3d = (_idx_3d + 1) % POOL_3D_SIZE
+	if not is_instance_valid(p3):
+		return false
+	p3.stream = arr[randi() % arr.size()]
+	p3.max_distance = max_dist
+	p3.global_position = world_pos
+	p3.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	p3.play()
+	return true
 
 func _load_real_gun_sfx() -> void:
 	var gun_files := {
@@ -431,18 +592,21 @@ func play_gunshot(weapon_type: String, is_pap: bool = false, weapon_id: String =
 		return
 	match weapon_type:
 		"shotgun":
-			_play_cached("shot_shotgun", 35, 0.04)
+			if not _play_group("fire_shotgun", 35, 0.04):
+				_play_cached("shot_shotgun", 35, 0.04)
 		"sniper":
 			_play_cached("shot_sniper", 45, 0.03)
 		"pistol":
 			_play_cached("shot_pistol", 30, 0.04, 1.24)
 			_play_cached("shot_pistol_snap", 30, 0.06, 1.0)
 		"smg":
-			_play_cached("shot_smg", 30, 0.05)
+			if not _play_group("fire_smg", 28, 0.05):
+				_play_cached("shot_smg", 30, 0.05)
 		"energy":
 			_play_cached("shot_energy", 35, 0.04)
 		_:
-			_play_cached("shot_rifle", 30, 0.04)
+			if not _play_group("fire_rifle", 30, 0.04):
+				_play_cached("shot_rifle", 30, 0.04)
 
 func play_board_repair() -> void:
 	_play_cached("board_repair", 90, 0.08)
@@ -486,7 +650,105 @@ func play_menu_ambient(active: bool) -> void:
 			_ambient_player.stop()
 
 func play_explosion() -> void:
-	_play_cached("explosion", 70, 0.05)
+	if not _play_group("explosion", 70, 0.06):
+		_play_cached("explosion", 70, 0.05)
+
+func play_barrel_ignite(world_pos: Vector3) -> void:
+	play_3d("barrel_fire", world_pos, 32.0, 0.05, 80)
+
+func play_tinnitus() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("tinnitus", 1800, 0.0)
+
+func play_ads(entering: bool) -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("ads_in" if entering else "ads_out", 90, 0.04)
+
+func play_sight_swap() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("sight_swap", 120, 0.03)
+
+func play_low_ammo() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("low_ammo", 55, 0.04)
+
+func play_kill_confirm(is_headshot: bool) -> void:
+	if is_headshot:
+		if not _play_group("confirm_head", 35, 0.05):
+			_play_cached("headshot", 35, 0.05)
+	if not _play_group("confirm_kill", 45, 0.05):
+		_play_cached("kill_confirm", 45, 0.05)
+
+func play_surface_step(surface: String, sprinting: bool, crouching: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if crouching:
+		_play_cached("step_crouch", 140, 0.06)
+		return
+	var g := "step_concrete"
+	match surface:
+		"metal":
+			g = "step_metal"
+		"wood":
+			g = "step_wood"
+		"sand", "dirt":
+			g = "step_sand"
+		"water":
+			g = "step_water"
+	var bp := 1.12 if sprinting else 0.96
+	if not _play_group(g, 110, 0.07, bp):
+		_play_cached("step_sprint" if sprinting else "step_walk", 120, 0.08)
+
+func play_surface_impact(surface: String, world_pos: Vector3) -> void:
+	var g := "hit_concrete"
+	match surface:
+		"metal":
+			g = "hit_metal"
+		"wood":
+			g = "hit_wood"
+		"glass":
+			g = "hit_glass"
+		"sand", "dirt":
+			g = "hit_sand"
+		"water":
+			g = "hit_water"
+		"flesh":
+			g = "hit_flesh"
+	_play_group_3d(g, world_pos, 26.0, 0.08, 45)
+
+func play_body_fall(world_pos: Vector3) -> void:
+	_play_group_3d("body_fall", world_pos, 24.0, 0.08, 120)
+
+func play_player_hurt() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_group("player_hit", 160, 0.06)
+
+func play_breath_recover() -> void:
+	if DisplayServer.get_name() != "headless":
+		_play_cached("breath_recover", 2000, 0.03)
+
+func play_turret_fire(world_pos: Vector3) -> void:
+	_play_group_3d("turret_fire", world_pos, 38.0, 0.05, 55)
+
+func play_turret_event(kind: String, world_pos: Vector3) -> void:
+	play_3d(kind, world_pos, 32.0, 0.04, 100)
+
+func play_grenade_action(kind: String) -> void:
+	_play_cached(kind, 90, 0.04)
+
+func play_map_ambient(mid: String) -> void:
+	if not is_instance_valid(_ambient_player) or DisplayServer.get_name() == "headless":
+		return
+	var k := "amb_wind" if mid == "tacos" else ("amb_boiler" if mid == "metro" else "amb_room")
+	var st: AudioStream = _sfx_cache.get(k, null)
+	if st == null:
+		return
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	if _ambient_player.stream != st:
+		_ambient_player.stream = st
+	if not _ambient_player.playing:
+		_ambient_player.play()
 
 func play_powerup() -> void:
 	_play_cached("powerup", 80, 0.03)
@@ -536,7 +798,12 @@ func play_ricochet(is_metal: bool = true) -> void:
 	_play_cached("ricochet_metal" if is_metal else "ricochet_stone", 48, 0.14)
 
 func play_hitmarker(is_headshot: bool) -> void:
-	_play_cached("headshot" if is_headshot else "hit", 35, 0.05)
+	if is_headshot:
+		if not _play_group("confirm_head", 35, 0.05):
+			_play_cached("headshot", 35, 0.05)
+	else:
+		if not _play_group("confirm_hit", 35, 0.05):
+			_play_cached("hit", 35, 0.05)
 
 func play_purchase(ok: bool = true) -> void:
 	_play_cached("buy_ok" if ok else "buy_fail", 60)
@@ -555,6 +822,7 @@ func play_revive() -> void:
 
 func play_heartbeat() -> void:
 	_play_cached("heartbeat", 650)
+	_play_group("breath_low", 1400, 0.05)
 
 func play_armor_hit() -> void:
 	_play_cached("hit_armor", 42, 0.08)
@@ -588,6 +856,7 @@ func play_crate_reveal(rarity: String) -> void:
 
 func _exit_tree() -> void:
 	_sfx_cache.clear()
+	_sfx_groups.clear()
 	_last_play_msec.clear()
 
 func play_3d(key: String, world_pos: Vector3, max_dist: float = 28.0, pitch_jitter: float = 0.08, min_interval_ms: int = 80) -> void:

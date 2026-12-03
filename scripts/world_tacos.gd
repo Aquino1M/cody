@@ -1,259 +1,342 @@
 extends "res://scripts/maps/zombie_map_base.gd"
 
-## Re-engineered Taqueria El Muerto (92m x 76m watertight looping night market).
-## Zones: Start Plaza Centro (32x42m), West Avenue (30x42m), East Alley (30x42m), South Crossing (92x34m).
-## Features zero-Z-fighting floor inlays, covered market roof (5.0m), 2 wide 7.0m loop archways,
-## clean Taco_stand centerpiece without Road/OXXO clipping, and surface-flush windows/wallbuys.
+## SETOR 03 // DUSKLINE — DEPOT 9 (Industrial Dusk Rail Yard, 58m x 79m).
+## Full Godot 4 port of Duskline Depot 9:
+## - 141-mesh optimized Depot 9 GLB architecture + 132 PBR materials (albedo/ARM/normal/emissive/alpha)
+## - 297 surface-tagged oriented BoxShape3D colliders (concrete, brick, metal, wood, sand, dirt, plastic)
+## - 4 walkable steel/concrete ramps (Warehouse Mezzanine, West Watchtower, North Loading Dock)
+## - 12 reflective dusk rain puddles with water-splash footsteps & bullet impacts
+## - 8 shootable explosive red barrels (depot9_barrel.glb) with chain detonations
+## - AAA Duskline Gunsmith Workbench (depot9_station.glb) + Deployable Tactical Sentry Turret
+## - Real golden-hour HDR panorama sky + flickering industrial sodium/fluorescent lights (<=7 OmniLights)
 
-const TACOS_GLB := "res://assets/models/maps/tacos/Tacos.glb"
+const DEPOT9_GLB := "res://assets/models/maps/depot9/depot9_level.glb"
+const DEPOT9_JSON := "res://assets/models/maps/depot9/level.json"
+const DEPOT9_STATION_GLB := "res://assets/models/maps/depot9/depot9_station.glb"
+const DEPOT9_TEX_ROOT := "res://assets/maps/depot9/tex/"
 
-var _mat_taco_ground: StandardMaterial3D
-var _mat_taco_plaza: StandardMaterial3D
-var _mat_taco_alley: StandardMaterial3D
-var _mat_taco_south: StandardMaterial3D
-var _mat_taco_wall: StandardMaterial3D
-var _mat_taco_dado: StandardMaterial3D
-var _mat_taco_ceil: StandardMaterial3D
-var _mat_taco_beam: StandardMaterial3D
-var _mat_taco_bulb: StandardMaterial3D
+var _depot_mats: Dictionary = {}
+var _depot_tex_cache: Dictionary = {}
 
 func _get_map_id() -> String:
 	return "tacos"
 
-func _init_materials() -> void:
-	super._init_materials()
-	_mat_taco_ground = _make_pbr_mat("asphalt_dark", Color("#565862"), Vector3(0.30, 0.30, 0.30), 0.84, 0.04, 0.95)
-	_mat_taco_plaza = _make_pbr_mat("hospital_tile", Color("#9a7f68"), Vector3(0.38, 0.38, 0.38), 0.72, 0.04, 0.88)
-	_mat_taco_alley = _make_pbr_mat("brick_aged", Color("#7c6256"), Vector3(0.38, 0.38, 0.38), 0.80, 0.03, 0.95)
-	_mat_taco_south = _make_pbr_mat("asphalt_dark", Color("#606774"), Vector3(0.32, 0.32, 0.32), 0.84, 0.03, 0.92)
-	_mat_taco_wall = _make_pbr_mat("brick_aged", Color("#b87c60"), Vector3(0.32, 0.32, 0.32), 0.82, 0.03, 0.95)
-	_mat_taco_dado = _make_pbr_mat("concrete_worn", Color("#6b5246"), Vector3(0.30, 0.30, 0.30), 0.76, 0.05, 0.90)
-	_mat_taco_ceil = _make_pbr_mat("wood_planks", Color("#78655a"), Vector3(0.24, 0.24, 0.24), 0.84, 0.02, 0.85)
-	_mat_taco_beam = _make_pbr_mat("metal_plate", Color("#2d323e"), Vector3(0.45, 0.45, 0.45), 0.52, 0.55, 0.75)
-	_mat_taco_bulb = StandardMaterial3D.new()
-	_mat_taco_bulb.albedo_color = Color("#fde68a")
-	_mat_taco_bulb.emission_enabled = true
-	_mat_taco_bulb.emission = Color("#f59e0b")
-	_mat_taco_bulb.emission_energy_multiplier = 2.0
+func _load_depot_tex(rel_path: String) -> Texture2D:
+	if rel_path == "":
+		return null
+	var clean := rel_path.replace("tex/", "").replace(".jpg", ".webp").replace(".jpeg", ".webp").replace(".png", ".webp")
+	var full := DEPOT9_TEX_ROOT + clean
+	if _depot_tex_cache.has(full):
+		return _depot_tex_cache[full]
+	if ResourceLoader.exists(full):
+		var t := ResourceLoader.load(full)
+		if t is Texture2D:
+			_depot_tex_cache[full] = t
+			return t
+	_depot_tex_cache[full] = null
+	return null
 
-func _sanitize_tacos_glb(n: Node, parent_xf: Transform3D) -> void:
-	var xf := parent_xf * (n as Node3D).transform if n is Node3D else parent_xf
+func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3D:
+	if _depot_mats.has(mname):
+		return _depot_mats[mname]
+	var is_web := OS.has_feature("web")
+	var mat := StandardMaterial3D.new()
+	var col_arr: Array = mdef.get("color", [1.0, 1.0, 1.0])
+	var col := Color(
+		clampf(float(col_arr[0]), 0.0, 1.0),
+		clampf(float(col_arr[1]), 0.0, 1.0),
+		clampf(float(col_arr[2]), 0.0, 1.0),
+		1.0
+	)
+	var flags: Array = mdef.get("flags", [])
+	mat.albedo_color = col
+	mat.metallic = clampf(float(mdef.get("metal", 0.0)), 0.0, 1.0)
+	mat.roughness = clampf(float(mdef.get("rough", 0.85)), 0.08, 1.0)
+
+	var alb := _load_depot_tex(str(mdef.get("map", "")))
+	if alb != null:
+		mat.albedo_texture = alb
+	if not is_web:
+		var nrm := _load_depot_tex(str(mdef.get("normal", "")))
+		if nrm != null:
+			mat.normal_enabled = true
+			mat.normal_texture = nrm
+			mat.normal_scale = 0.85
+		var arm := _load_depot_tex(str(mdef.get("arm", "")))
+		if arm != null:
+			mat.roughness_texture = arm
+			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			mat.metallic_texture = arm
+			mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			if not flags.has("noao"):
+				mat.ao_enabled = true
+				mat.ao_texture = arm
+				mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				mat.ao_light_affect = 0.55
+	else:
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mat.roughness = maxf(mat.roughness, 0.72)
+
+	if flags.has("twosided"):
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if flags.has("keyed") or float(mdef.get("alphaTest", 0.0)) > 0.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.alpha_scissor_threshold = clampf(float(mdef.get("alphaTest", 0.45)), 0.2, 0.8)
+	elif flags.has("glass"):
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color.a = 0.34
+		mat.roughness = 0.10
+		mat.metallic = 0.12
+
+	if flags.has("emit") or mdef.has("emissive"):
+		var em_arr: Array = mdef.get("emissive", [1.0, 0.8, 0.5])
+		var peak := maxf(float(em_arr[0]), maxf(float(em_arr[1]), float(em_arr[2])))
+		var norm := maxf(1.0, peak)
+		mat.emission_enabled = true
+		mat.emission = Color(float(em_arr[0]) / norm, float(em_arr[1]) / norm, float(em_arr[2]) / norm)
+		mat.emission_energy_multiplier = clampf(peak * 0.32, 1.2, 4.2)
+
+	_depot_mats[mname] = mat
+	return mat
+
+func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var lname := mi.name.to_lower()
-		var wa := xf * mi.mesh.get_aabb() if mi.mesh != null else AABB()
-		var center := wa.position + wa.size * 0.5
-		var keep_stand := (
-			lname.contains("taco")
-			or lname.contains("stand")
-			or lname.contains("cart")
-		) and center.x >= -6.0 and center.x <= 14.0 and center.z >= -24.0 and center.z <= -10.0 and wa.end.y <= 4.75
-		if not keep_stand:
-			mi.visible = false
-		elif mi.mesh != null:
+		if mi.mesh != null:
+			var raw_name := mi.name
+			var stripped := raw_name.trim_prefix("VL__").trim_prefix("LM__")
 			for s in mi.mesh.get_surface_count():
-				var m := mi.get_active_material(s)
-				if m is StandardMaterial3D:
-					var sm := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-					sm.roughness = maxf(sm.roughness, 0.84)
-					sm.metallic = 0.0
-					mi.set_surface_override_material(s, sm)
+				var cur := mi.mesh.surface_get_material(s)
+				var mkey := ""
+				if cur != null and cur.resource_name != "" and mat_defs.has(cur.resource_name):
+					mkey = cur.resource_name
+				elif mat_defs.has(stripped):
+					mkey = stripped
+				elif mat_defs.has(raw_name):
+					mkey = raw_name
+				if mkey != "":
+					mi.set_surface_override_material(s, _build_depot_material(mkey, mat_defs[mkey]))
 	for ch in n.get_children():
-		_sanitize_tacos_glb(ch, xf)
+		_apply_depot_materials_recursive(ch, mat_defs)
 
-func _add_taco_light(pos: Vector3, col: Color, energy: float = 2.6, rng: float = 28.0) -> void:
-	var l := OmniLight3D.new()
-	l.position = pos
-	l.light_color = col
-	l.light_energy = energy
-	l.omni_range = rng
-	l.shadow_enabled = false
-	map_geometry.add_child(l)
+func _add_depot_collider(center: Vector3, half_ext: Vector3, yaw: float, surf: String, block_bullets: bool, block_move: bool) -> void:
+	if not block_bullets and not block_move:
+		return
+	var sb := StaticBody3D.new()
+	sb.name = "DepotCol_" + surf
+	sb.position = center
+	sb.rotation.y = yaw
+	sb.collision_layer = (1 if block_move else 0) | (1 if block_bullets else 0)
+	sb.set_meta("surface", surf)
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(maxf(0.08, half_ext.x * 2.0), maxf(0.08, half_ext.y * 2.0), maxf(0.08, half_ext.z * 2.0))
+	cs.shape = sh
+	sb.add_child(cs)
+	map_geometry.add_child(sb)
+
+func _add_depot_ramp(r: Dictionary) -> void:
+	var x0 := float(r["x0"])
+	var x1 := float(r["x1"])
+	var z_top := float(r["zTop"])
+	var z_bot := float(r["zBot"])
+	var y_top := float(r["yTop"])
+	var y_bot := float(r["yBot"])
+	var surf := str(r.get("s", "metal"))
+	var w := absf(x1 - x0)
+	var dz := z_bot - z_top
+	var dy := y_top - y_bot
+	var slope_len := sqrt(dz * dz + dy * dy)
+	var pitch := atan2(dy, dz)
+	var sb := StaticBody3D.new()
+	sb.name = "DepotRamp_" + surf
+	sb.position = Vector3((x0 + x1) * 0.5, (y_top + y_bot) * 0.5 - 0.14, (z_top + z_bot) * 0.5)
+	sb.rotation.x = pitch
+	sb.collision_layer = 1
+	sb.set_meta("surface", surf)
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(maxf(0.6, w), 0.28, maxf(0.6, slope_len + 0.35))
+	cs.shape = sh
+	sb.add_child(cs)
+	map_geometry.add_child(sb)
+
+func _add_depot_light(pos: Vector3, col: Color, energy: float, rng: float, do_flicker: bool = false) -> void:
+	var ol := OmniLight3D.new()
+	ol.position = pos
+	ol.light_color = col
+	ol.light_energy = energy
+	ol.omni_range = rng
+	ol.shadow_enabled = false
+	if OS.has_feature("web"):
+		ol.light_specular = 0.0
+	map_geometry.add_child(ol)
+	if do_flicker and not OS.has_feature("web"):
+		_flicker_lights.append({
+			"node": ol,
+			"base_energy": energy,
+			"phase": pos.x * 0.37 + pos.z * 0.19,
+		})
 
 func _build_map_environment() -> void:
-	var wall_h := 5.00
-	var ext_t := 0.80
-	var int_t := 0.60
+	_floor_aabb = AABB(Vector3(-30.0, -1.0, -66.0), Vector3(64.0, 14.0, 84.0))
+	_registered_walls.clear()
+	_depot_mats.clear()
 
-	# 1. Continuous watertight floor slab covering 108m x 92m (+8m margin beyond outer walls)
-	build_continuous_base_slab(-38.0, 54.0, -38.0, 38.0, 8.0, _mat_taco_ground)
+	# 1. Load Duskline Depot 9 JSON metadata
+	var lj: Dictionary = {}
+	if FileAccess.file_exists(DEPOT9_JSON):
+		var fa := FileAccess.open(DEPOT9_JSON, FileAccess.READ)
+		if fa != null:
+			var parsed = JSON.parse_string(fa.get_as_text())
+			if typeof(parsed) == TYPE_DICTIONARY:
+				lj = parsed
 
-	# Non-overlapping visual floor inlays (+0.014m clean elevation -> zero Z-fighting)
-	add_floor_zone_overlay("FloorPlazaCentro", -8.0, 24.0, -38.0, 4.0, _mat_taco_plaza)
-	add_floor_zone_overlay("FloorWestAve", -38.0, -8.0, -38.0, 4.0, _mat_taco_ground)
-	add_floor_zone_overlay("FloorEastAlley", 24.0, 54.0, -38.0, 4.0, _mat_taco_alley)
-	add_floor_zone_overlay("FloorSouthCrossing", -38.0, 54.0, 4.0, 38.0, _mat_taco_south)
+	var mat_defs: Dictionary = lj.get("materials", {})
 
-	# 2. Sealed night market roof slab (5.00m height -> zero sky/wall slits)
-	add_sealed_ceiling_slab("TacosCeilingMain", -38.6, 54.6, -38.6, 38.6, wall_h, _mat_taco_ceil)
+	# 2. Instantiate real 141-mesh Duskline Depot 9 3D GLB & bind all 132 PBR materials
+	if ResourceLoader.exists(DEPOT9_GLB):
+		var scene := ResourceLoader.load(DEPOT9_GLB)
+		if scene is PackedScene:
+			var inst := (scene as PackedScene).instantiate()
+			inst.name = "Depot9Architecture"
+			_apply_depot_materials_recursive(inst, mat_defs)
+			map_geometry.add_child(inst)
 
-	# Overhead structural pergola beams & warm cantina light strips (2 draw calls via MultiMesh)
-	for bz in [-26.0, -12.0, 4.0, 18.0, 30.0]:
-		var beam := MeshInstance3D.new()
-		beam.name = "MarketBeam_%d" % int(bz)
-		var bbm := BoxMesh.new()
-		bbm.size = Vector3(91.2, 0.24, 0.45)
-		beam.mesh = bbm
-		beam.material_override = _mat_taco_beam
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		beam.position = Vector3(8.0, wall_h - 0.14, bz)
-		map_geometry.add_child(beam)
+	# 3. Build watertight safety subfloor + all 297 surface-tagged colliders from level.json
+	var safety_floor := _add_collider_box("DepotSafetyFloor", Vector3(2.0, -0.55, -24.5), Vector3(72.0, 1.0, 92.0), map_geometry)
+	safety_floor.set_meta("surface", "concrete")
+	for c_raw in lj.get("colliders", []):
+		var c: Dictionary = c_raw
+		var cp: Array = c["c"]
+		var ch: Array = c["h"]
+		_add_depot_collider(
+			Vector3(float(cp[0]), float(cp[1]), float(cp[2])),
+			Vector3(float(ch[0]), float(ch[1]), float(ch[2])),
+			float(c.get("yaw", 0.0)),
+			str(c.get("s", "concrete")),
+			bool(c.get("b", true)),
+			bool(c.get("m", true))
+		)
 
-	var bulb_mm := MultiMeshInstance3D.new()
-	bulb_mm.name = "CantinaLightsMM"
-	var bulb_res := MultiMesh.new()
-	bulb_res.transform_format = MultiMesh.TRANSFORM_3D
-	var bulb_box := BoxMesh.new()
-	bulb_box.size = Vector3(1.4, 0.10, 0.35)
-	bulb_box.material = _mat_taco_bulb
-	bulb_res.mesh = bulb_box
-	var bxs := [-28.0, -14.0, 2.0, 14.0, 32.0, 44.0]
-	var bzs := [-26.0, -12.0, 18.0, 30.0]
-	bulb_res.instance_count = bxs.size() * bzs.size()
-	var bi := 0
-	for bx in bxs:
-		for bz in bzs:
-			bulb_res.set_instance_transform(bi, Transform3D(Basis.IDENTITY, Vector3(bx, wall_h - 0.28, bz)))
-			bi += 1
-	bulb_mm.multimesh = bulb_res
-	bulb_mm.material_override = _mat_taco_bulb
-	bulb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	map_geometry.add_child(bulb_mm)
+	# 4. Build all 4 walkable stair/dock ramps (Mezzanine, Guard Tower, Loading Dock)
+	for r_raw in lj.get("ramps", []):
+		_add_depot_ramp(r_raw as Dictionary)
 
-	# 3. Outer Perimeter Walls with carved barricade window openings (sill=0.90..2.60)
-	build_wall_segment_with_openings("OuterNorth", -38.4, 54.4, -38.0, ext_t, wall_h, true, 1.0,
-		wall_openings_from_map("tacos", true, -38.0, -38.0, 54.0), _mat_taco_wall, _mat_taco_dado)
-	build_wall_segment_with_openings("OuterSouth", -38.4, 54.4, 38.0, ext_t, wall_h, true, -1.0,
-		wall_openings_from_map("tacos", true, 38.0, -38.0, 54.0), _mat_taco_wall, _mat_taco_dado)
-	build_wall_segment_with_openings("OuterWest", -38.4, 38.4, -38.0, ext_t, wall_h, false, 1.0,
-		wall_openings_from_map("tacos", false, -38.0, -38.0, 38.0), _mat_taco_wall, _mat_taco_dado)
-	build_wall_segment_with_openings("OuterEast", -38.4, 38.4, 54.0, ext_t, wall_h, false, -1.0,
-		wall_openings_from_map("tacos", false, 54.0, -38.0, 38.0), _mat_taco_wall, _mat_taco_dado)
+	# 5. Build all 12 reflective dusk rain puddles + register water puddle zones for footsteps/impacts
+	var puddle_mat := StandardMaterial3D.new()
+	puddle_mat.albedo_color = Color(0.10, 0.13, 0.17, 0.56)
+	puddle_mat.metallic = 0.65
+	puddle_mat.roughness = 0.06
+	puddle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pud_cyl := CylinderMesh.new()
+	pud_cyl.top_radius = 1.0
+	pud_cyl.bottom_radius = 1.0
+	pud_cyl.height = 0.012
+	pud_cyl.radial_segments = 18
+	_water_puddles.clear()
+	for p_raw in lj.get("puddles", []):
+		var pa: Array = p_raw
+		if pa.size() >= 5:
+			var px := float(pa[0])
+			var pz := float(pa[1])
+			var rx := float(pa[2])
+			var rz := float(pa[3])
+			var ry := float(pa[4])
+			_water_puddles.append({"x": px, "z": pz, "rx": rx, "rz": rz})
+			var pmi := MeshInstance3D.new()
+			pmi.mesh = pud_cyl
+			pmi.material_override = puddle_mat
+			pmi.position = Vector3(px, 0.012, pz)
+			pmi.rotation.y = ry
+			pmi.scale = Vector3(rx, 1.0, rz)
+			pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			map_geometry.add_child(pmi)
 
-	# 4. Wing Dividers with carved Buyable Doors + Two Wide 7.0m Open Loop Archways
-	build_wall_segment_with_openings("DivWest", -38.0, 4.0, -8.0, int_t, wall_h, false, 1.0,
-		wall_openings_from_map("tacos", false, -8.0, -38.0, 4.0), _mat_taco_wall, _mat_taco_dado)
-	build_wall_segment_with_openings("DivEast", -38.0, 4.0, 24.0, int_t, wall_h, false, -1.0,
-		wall_openings_from_map("tacos", false, 24.0, -38.0, 4.0), _mat_taco_wall, _mat_taco_dado)
-	build_wall_segment_with_openings("DivSouth", -38.0, 54.0, 4.0, int_t, wall_h, true, -1.0,
-		wall_openings_from_map("tacos", true, 4.0, -38.0, 54.0, [
-			{"kind": "door", "center": -23.0, "width": 7.0, "sill": 0.0, "height": 3.9},
-			{"kind": "door", "center": 39.0, "width": 7.0, "sill": 0.0, "height": 3.9},
-		]), _mat_taco_wall, _mat_taco_dado)
+	# 6. Place AAA Duskline Tactical Gunsmith Workbench (depot9_station.glb) inside Warehouse
+	if ResourceLoader.exists(DEPOT9_STATION_GLB):
+		var st_sc := ResourceLoader.load(DEPOT9_STATION_GLB)
+		if st_sc is PackedScene:
+			var st_inst := (st_sc as PackedScene).instantiate() as Node3D
+			st_inst.name = "DusklineWorkbench"
+			st_inst.position = Vector3(-7.6, 0.396, 12.6)
+			st_inst.rotation.y = PI
+			var s_mat := StandardMaterial3D.new()
+			var sa := ResourceLoader.load("res://assets/models/maps/depot9/shop_albedo.webp")
+			if sa is Texture2D:
+				s_mat.albedo_texture = sa
+			if not OS.has_feature("web"):
+				var sn := ResourceLoader.load("res://assets/models/maps/depot9/shop_normal.webp")
+				if sn is Texture2D:
+					s_mat.normal_enabled = true
+					s_mat.normal_texture = sn
+				var sarm := ResourceLoader.load("res://assets/models/maps/depot9/shop_arm.webp")
+				if sarm is Texture2D:
+					s_mat.roughness_texture = sarm
+					s_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+					s_mat.metallic_texture = sarm
+					s_mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			s_mat.roughness = 0.72
+			s_mat.metallic = 0.35
+			_apply_single_mat_recursive(st_inst, s_mat)
+			map_geometry.add_child(st_inst)
 
-	# Doorway hazard threshold strips (+0.020m -> zero Z-fighting)
-	for hd in [
-		[Vector3(-8.0, 0.020, -12.0), Vector3(1.2, 0.012, 5.4)],
-		[Vector3(24.0, 0.020, -12.0), Vector3(1.2, 0.012, 5.4)],
-		[Vector3(8.0, 0.020, 4.0), Vector3(5.4, 0.012, 1.2)],
-	]:
-		var dmi := MeshInstance3D.new()
-		var dbm := BoxMesh.new()
-		dbm.size = hd[1]
-		dmi.mesh = dbm
-		dmi.material_override = _mat_hazard
-		dmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		dmi.position = hd[0]
-		map_geometry.add_child(dmi)
+	# 7. Place 6 strategic industrial dusk OmniLights (strictly <= 7 WebGL2 budget!)
+	var is_web := OS.has_feature("web")
+	var lscale := 1.15 if is_web else 1.0
+	_add_depot_light(Vector3(0.0, 6.2, 3.0), Color(1.0, 0.68, 0.36), 3.4 * lscale, 34.0, false)
+	_add_depot_light(Vector3(-2.5, 6.2, -10.0), Color(1.0, 0.66, 0.34), 3.2 * lscale, 34.0, false)
+	_add_depot_light(Vector3(14.6, 3.0, -6.5), Color(0.65, 0.86, 1.0), 2.5 * lscale, 22.0, true)
+	_add_depot_light(Vector3(23.2, 5.2, -8.5), Color(1.0, 0.70, 0.38), 2.8 * lscale, 28.0, true)
+	_add_depot_light(Vector3(0.0, 6.0, -34.0), Color(1.0, 0.72, 0.44), 2.6 * lscale, 42.0, false)
+	_add_depot_light(Vector3(-2.0, 5.0, -54.0), Color(1.0, 0.66, 0.34), 3.0 * lscale, 34.0, false)
 
-	# 5. Signature Taco Stand from Tacos.glb (filtering out all Road/OXXO/buildings Z-fighting/clipping meshes)
-	var packed := ResourceLoader.load(TACOS_GLB) as PackedScene
-	if packed != null:
-		var inst := packed.instantiate()
-		inst.position = Vector3(0.0, 0.02, 0.0)
-		_sanitize_tacos_glb(inst, Transform3D(Basis.IDENTITY, inst.position))
-		map_geometry.add_child(inst)
-	_add_collider_box("TacoStandCol", Vector3(3.96, 1.35, -15.90), Vector3(3.8, 2.7, 2.3), map_geometry)
+	# 8. Spawn all 8 shootable Explosive Red Barrels from Duskline level.json
+	var barrel_pts: Array[Vector3] = []
+	for e_raw in lj.get("explosives", []):
+		var ea: Array = e_raw
+		if ea.size() >= 3:
+			barrel_pts.append(Vector3(float(ea[0]), float(ea[1]), float(ea[2])))
+	_spawn_explosive_barrels(barrel_pts)
 
-	# Market Crates & Looping Cover Clusters (ample >= 6m kiting clearance everywhere)
-	for cp in [
-		Vector3(-23.0, 0.70, -18.0),
-		Vector3(39.0, 0.70, -18.0),
-		Vector3(8.0, 0.70, 21.0),
-	]:
-		_add_solid_box("MarketCrate", cp, Vector3(2.2, 1.4, 2.2), _mat_wood)
+	# 9. Place Deployable Tactical Sentry Turret Pad overlooking the Warehouse Bay & Yard
+	_setup_sentry_turret_pad(Vector3(3.4, 0.0, -14.8), 0.0)
 
-	# 6. Lighting (6 OmniLight3D <= 7 WebGL2 budget)
-	_add_taco_light(Vector3(6.0, 4.1, -16.0), Color(1.0, 0.76, 0.42), 3.4, 32.0)
-	_add_taco_light(Vector3(12.0, 4.2, -4.0), Color(1.0, 0.86, 0.68), 3.0, 30.0)
-	_add_taco_light(Vector3(-23.0, 4.2, -16.0), Color(0.96, 0.72, 0.50), 3.2, 34.0)
-	_add_taco_light(Vector3(39.0, 4.2, -16.0), Color(0.76, 0.90, 1.0), 3.2, 34.0)
-	_add_taco_light(Vector3(-12.0, 4.2, 22.0), Color(1.0, 0.64, 0.40), 3.4, 38.0)
-	_add_taco_light(Vector3(28.0, 4.2, 22.0), Color(0.85, 0.88, 1.0), 3.4, 38.0)
+	# 10. Register real Depot 9 architectural wall faces for Wall-Buy & Window QA validator
+	_registered_walls = [
+		{"name": "DepotWestWall", "along_x": false, "fixed": -12.2, "thickness": 0.40, "span_start": -18.0, "span_end": 14.0, "openings": [
+			{"kind": "window", "center": -8.6, "width": 2.2},
+			{"kind": "window", "center": -2.6, "width": 2.2},
+		]},
+		{"name": "DepotEastWall", "along_x": false, "fixed": 12.2, "thickness": 0.40, "span_start": -18.0, "span_end": 14.0, "openings": [
+			{"kind": "window", "center": 10.6, "width": 2.2},
+		]},
+		{"name": "DepotSouthWall", "along_x": true, "fixed": 14.2, "thickness": 0.40, "span_start": -12.0, "span_end": 12.0, "openings": []},
+		{"name": "DepotAnnexWall", "along_x": false, "fixed": 17.35, "thickness": 0.30, "span_start": -15.0, "span_end": -1.8, "openings": []},
+		{"name": "DepotWestYardWall", "along_x": false, "fixed": -13.65, "thickness": 0.40, "span_start": -31.6, "span_end": -18.3, "openings": []},
+		{"name": "DepotNorthDockWall", "along_x": true, "fixed": -57.675, "thickness": 0.35, "span_start": -20.0, "span_end": 14.0, "openings": [
+			{"kind": "window", "center": -14.2, "width": 2.2},
+			{"kind": "window", "center": 5.6, "width": 2.2},
+		]},
+		{"name": "DepotWestFence", "along_x": false, "fixed": -25.5, "thickness": 0.24, "span_start": -57.6, "span_end": -31.6, "openings": [
+			{"kind": "window", "center": -44.6, "width": 2.2},
+		]},
+		{"name": "DepotEastFence", "along_x": false, "fixed": 26.0, "thickness": 0.24, "span_start": -57.6, "span_end": -31.6, "openings": [
+			{"kind": "window", "center": -44.6, "width": 2.2},
+		]},
+		{"name": "DepotEastBayWall", "along_x": false, "fixed": 28.85, "thickness": 0.30, "span_start": -15.2, "span_end": -1.6, "openings": [
+			{"kind": "window", "center": -8.4, "width": 2.2},
+		]},
+	]
 
-	map_geometry.add_child(_make_world_label("TAQUERIA EL MUERTO", Vector3(4.0, 3.3, -14.2), Color("#f59e0b"), BaseMaterial3D.BILLBOARD_DISABLED))
-
-	# 7. Festive Papel Picado Banners, Glowing Neon Signs, Menu Board, Beverage Fridges & Decals
-	var taco_art := "res://assets/maps/taqueria/"
-	_add_ceiling_infrastructure(-37.6, 53.6, -37.6, 37.6, wall_h, _mat_taco_beam, _mat_taco_beam, 16.0, [-23.0, 8.0, 39.0])
-
-	# Colorful Papel Picado Bunting Flags on visible horizontal cords (4 batched MultiMesh draw calls)
-	var cord_mat := StandardMaterial3D.new()
-	cord_mat.albedo_color = Color("#1e1b18")
-	cord_mat.roughness = 0.85
-	for fz_c in [-20.0, -6.0, 12.0, 26.0]:
-		var cmi := MeshInstance3D.new()
-		var cbm := BoxMesh.new()
-		cbm.size = Vector3(84.0, 0.025, 0.025)
-		cmi.mesh = cbm
-		cmi.material_override = cord_mat
-		cmi.position = Vector3(8.0, 4.52, fz_c)
-		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		map_geometry.add_child(cmi)
-	var flag_cols := [Color("#dc2626"), Color("#16a34a"), Color("#eab308"), Color("#db2777")]
-	for ci in flag_cols.size():
-		var fmat := StandardMaterial3D.new()
-		fmat.albedo_color = flag_cols[ci]
-		fmat.roughness = 0.80
-		var fmm := MultiMeshInstance3D.new()
-		var fres := MultiMesh.new()
-		fres.transform_format = MultiMesh.TRANSFORM_3D
-		var fbox := BoxMesh.new()
-		fbox.size = Vector3(0.52, 0.38, 0.02)
-		fres.mesh = fbox
-		var pts: Array[Vector3] = []
-		for fz in [-20.0, -6.0, 12.0, 26.0]:
-			for fx_i in range(0, 48):
-				if fx_i % 4 == ci:
-					pts.append(Vector3(-32.0 + float(fx_i) * 1.72, 4.32, fz))
-		fres.instance_count = pts.size()
-		for pi in pts.size():
-			fres.set_instance_transform(pi, Transform3D(Basis.IDENTITY, pts[pi]))
-		fmm.multimesh = fres
-		fmm.material_override = fmat
-		fmm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		map_geometry.add_child(fmm)
-
-	_add_framed_sign("TacoNeonMain", Vector3(8.0, 4.10, 3.60), PI, Vector2(4.4, 0.95), taco_art + "neon_el_muerto.png", _mat_taco_beam, 1.05, true, wall_h)
-	_add_framed_sign("TacoNeonBeer", Vector3(-7.60, 3.95, -12.0), PI * 0.5, Vector2(3.6, 0.85), taco_art + "neon_tacos_cerveza.png", _mat_taco_beam, 1.05)
-	_add_framed_sign("TacoNeonEast", Vector3(23.60, 3.95, -12.0), -PI * 0.5, Vector2(3.6, 0.85), taco_art + "neon_tacos_cerveza.png", _mat_taco_beam, 1.05)
-	_add_framed_sign("TacoMenuBoard", Vector3(23.62, 2.20, -24.0), -PI * 0.5, Vector2(1.45, 2.15), taco_art + "cardapio_el_muerto.png", _mat_taco_beam, 0.52)
-
-	# Illuminated Beverage Display Fridges tucked cleanly against walls
-	var mat_fridge_glow := StandardMaterial3D.new()
-	mat_fridge_glow.albedo_color = Color("#bae6fd")
-	mat_fridge_glow.emission_enabled = true
-	mat_fridge_glow.emission = Color("#38bdf8")
-	mat_fridge_glow.emission_energy_multiplier = 0.85
-	for fr_x in [-7.0, 22.8]:
-		_add_solid_box("TacoFridge_%d" % int(fr_x), Vector3(fr_x, 1.10, -3.5), Vector3(0.95, 2.20, 1.20), _mat_taco_beam)
-		var gmi := MeshInstance3D.new()
-		var gbm := BoxMesh.new()
-		gbm.size = Vector3(0.05, 1.55, 0.92)
-		gmi.mesh = gbm
-		gmi.material_override = mat_fridge_glow
-		gmi.position = Vector3(fr_x + (0.49 if fr_x < 0.0 else -0.49), 1.25, -3.5)
-		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		map_geometry.add_child(gmi)
-
-	for fx in [[Vector3(-7.62, 1.25, -24.0), PI * 0.5], [Vector3(23.62, 1.25, -4.0), -PI * 0.5]]:
-		_add_fire_extinguisher(fx[0], float(fx[1]))
-	for cp in [Vector3(-12.0, 0.0, 10.0), Vector3(28.0, 0.0, 10.0), Vector3(-28.0, 0.0, -8.0), Vector3(44.0, 0.0, -8.0)]:
-		_add_safety_cone(cp)
-
-	_scatter_window_decals("tacos")
-	for crk in [Vector3(8.0, 0.022, -6.0), Vector3(-20.0, 0.022, -10.0), Vector3(36.0, 0.022, -10.0), Vector3(8.0, 0.022, 16.0)]:
-		_add_floor_decal("res://assets/maps/shared_decals/decal_crack.png", crk, Vector2(3.2, 3.2), crk.x * 0.3, 0.72)
-	_add_wall_decal("res://assets/maps/shared_decals/decal_graffiti_br.png", Vector3(-7.64, 1.9, -30.0), Vector2(3.0, 1.5), PI * 0.5, 0.85)
-	_add_wall_decal("res://assets/maps/shared_decals/decal_graffiti_br.png", Vector3(8.0, 2.0, 37.54), Vector2(3.4, 1.7), PI, 0.85)
+func _apply_single_mat_recursive(n: Node, mat: StandardMaterial3D) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, mat)
+	for ch in n.get_children():
+		_apply_single_mat_recursive(ch, mat)

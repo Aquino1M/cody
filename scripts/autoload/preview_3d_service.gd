@@ -245,6 +245,35 @@ static func populate_weapon_node(holder: Node3D, weapon_id: String, skin_id: Str
 	holder.scale = Vector3.ONE * scale_f
 	holder.position = -(Basis(Vector3.UP, rot_y) * (center * scale_f))
 
+	var ext_pbr_tex := str(w.get("pbr_tex", ""))
+	if skin_id == "standard" and ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_texture = ResourceLoader.load(ext_pbr_tex) as Texture2D
+		pmat.roughness = 0.52
+		pmat.metallic = 0.65
+		var ext_arm := str(w.get("pbr_arm", ""))
+		if not OS.has_feature("web") and ext_arm != "" and ResourceLoader.exists(ext_arm):
+			var arm_t := ResourceLoader.load(ext_arm) as Texture2D
+			if arm_t:
+				pmat.roughness_texture = arm_t
+				pmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				pmat.metallic_texture = arm_t
+				pmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+		var ext_nrm := str(w.get("pbr_norm", ""))
+		if not OS.has_feature("web") and ext_nrm != "" and ResourceLoader.exists(ext_nrm):
+			var nrm_t := ResourceLoader.load(ext_nrm) as Texture2D
+			if nrm_t:
+				pmat.normal_enabled = true
+				pmat.normal_texture = nrm_t
+		for m in meshes:
+			if not m.visible or m.mesh == null:
+				continue
+			for s in m.mesh.get_surface_count():
+				var orig := m.mesh.surface_get_material(s)
+				var oname := str(orig.resource_name).to_lower() if orig else ""
+				if not ("glass" in oname) and not ("lens" in oname) and not ("optic" in oname):
+					m.set_surface_override_material(s, pmat)
+		return
 	if use_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")):
 		return
 	var skin_tex: Texture2D = ResourceLoader.load(str(sk["tex"])) as Texture2D if (str(sk["tex"]) != "" and ResourceLoader.exists(str(sk["tex"]))) else null

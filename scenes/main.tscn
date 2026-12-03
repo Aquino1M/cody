@@ -431,8 +431,8 @@ theme_override_colors/font_color = Color(0.64, 0.70, 0.78, 1)
 theme_override_font_sizes/font_size = 13
 toggle_mode = true
 alignment = 0
-text = "SETOR 03 // DISTRITO
-TAQUERIA EL MUERTO"
+text = "SETOR 03 // DEPOT 9
+DUSKLINE RAIL YARD"
 
 [node name="MapMetroBtn" type="Button" parent="MenuRoot/HeroLeft/MapSelectorHBox"]
 unique_name_in_owner = true
