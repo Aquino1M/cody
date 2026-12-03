@@ -1883,18 +1883,26 @@ func _build_barricade_windows() -> void:
 		_add_solid_box("WinPostR", Vector3(1.02, 1.75, f_z), Vector3(0.16, 1.70, f_thick), _mat_plaster, wroot)
 		_add_solid_box("WinTop", Vector3(0.0, 2.55, f_z), Vector3(2.24, 0.12, f_thick), _mat_plaster, wroot)
 		if not has_alc:
-			var void_mi := MeshInstance3D.new()
-			var void_bm := BoxMesh.new()
-			void_bm.size = Vector3(1.94, 1.62, 0.03)
-			void_mi.mesh = void_bm
-			var void_mat := StandardMaterial3D.new()
-			void_mat.albedo_color = Color("#090b10")
-			void_mat.roughness = 0.95
-			void_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			void_mi.material_override = void_mat
-			void_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			void_mi.position = Vector3(0.0, 1.72, wall_d * 0.5 + 0.025)
-			wroot.add_child(void_mi)
+			# Lit 3D recessed industrial bay (matching Hospital/Escola/Metro alcove depth & glow without cutting GLB walls)
+			var back_z := wall_d * 0.5 + 0.022
+			var bay_mat := _make_tac_mat("res://assets/textures/tactical/concrete.png", Color("#2a2f38"), Vector3(0.45, 0.45, 0.45), 0.88, 0.08)
+			_add_solid_box("WinBayBack", Vector3(0.0, 1.72, back_z), Vector3(1.94, 1.62, 0.03), bay_mat, wroot)
+			var slat_mat := _make_tac_mat("res://assets/textures/tactical/metal.png", Color("#3a424d"), Vector3(0.4, 0.4, 0.4), 0.58, 0.25)
+			for si in 4:
+				_add_solid_box("WinSlat_%d" % si, Vector3(0.0, 1.12 + float(si) * 0.36, back_z + 0.025), Vector3(1.88, 0.14, 0.025), slat_mat, wroot)
+			var strip := MeshInstance3D.new()
+			var sbm := BoxMesh.new()
+			sbm.size = Vector3(1.42, 0.055, 0.055)
+			strip.mesh = sbm
+			var smat := StandardMaterial3D.new()
+			smat.albedo_color = Color("#ffcf87")
+			smat.emission_enabled = true
+			smat.emission = Color("#ff9d3b")
+			smat.emission_energy_multiplier = 1.65
+			strip.material_override = smat
+			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			strip.position = Vector3(0.0, 2.43, back_z + 0.045)
+			wroot.add_child(strip)
 		var bmeshes: Array[MeshInstance3D] = []
 		var y_offsets := [1.14, 1.46, 1.78, 2.12]
 		var tilts := [0.05, -0.04, 0.04, -0.06]
