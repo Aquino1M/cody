@@ -56,6 +56,13 @@ func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3
 	var alb := _load_depot_tex(str(mdef.get("map", "")))
 	if alb != null:
 		mat.albedo_texture = alb
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		# Depot 9 GLB meshes omit TEXCOORD_0 and rely on world-space triplanar projection
+		mat.uv1_triplanar = true
+		mat.uv1_world_triplanar = true
+		var surf_t := str(mdef.get("surface", ""))
+		var tile_s := 0.32 if (flags.has("floor") or surf_t == "dirt" or surf_t == "sand") else 0.48
+		mat.uv1_scale = Vector3(tile_s, tile_s, tile_s)
 	if not is_web:
 		var nrm := _load_depot_tex(str(mdef.get("normal", "")))
 		if nrm != null:
@@ -74,8 +81,6 @@ func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3
 				mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 				mat.ao_light_affect = 0.55
 	else:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mat.roughness = maxf(mat.roughness, 0.72)
 
 	if flags.has("twosided"):
