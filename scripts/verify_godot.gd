@@ -559,26 +559,17 @@ func _run_checks() -> void:
 		await _fail("Player HP did not gradually regenerate after regen delay: before=%.1f after=%.1f" % [hp_after_hit, player.hp])
 		return
 
-	# Verify UAL1 Humanoid Character, [V] 3rd-person toggle & clean Death state reset
-	if player._tp_body == null or player._tp_anim == null or not player._tp_anim.has_animation("Sprint") or not player._tp_anim.has_animation("Death01"):
-		await _fail("UAL1_Standard.glb human character or animations missing on player")
+	# Verify local player is locked to 1st-person (no local 3P rig overhead) while remote Operator3PRig stays available
+	if player._tp_body != null or player.third_person or not player.weapon_pivot.visible:
+		await _fail("Local player must stay locked to 1st-person without _tp_body")
 		return
 	player.global_position.y = 0.0
 	player.velocity = Vector3.ZERO
-	player._tp_shoot_timer = 0.0
 	for _pf in 4:
 		player._physics_process(0.05)
 	player.toggle_third_person()
-	if not player.third_person or player.weapon_pivot.visible or not player._tp_body.visible:
-		await _fail("Toggle 3rd-person [V] failed to switch visibility")
-		return
-	player._update_third_person_camera_and_anim(0.05, 6.2, true)
-	if player._tp_anim.current_animation != "Sprint":
-		await _fail("3rd-person character did not play Sprint, got: " + str(player._tp_anim.current_animation))
-		return
-	player.toggle_third_person()
-	if player.third_person or not player.weapon_pivot.visible or player._tp_body.visible:
-		await _fail("Toggle back to 1st-person failed")
+	if player.third_person or not player.weapon_pivot.visible:
+		await _fail("Local 3rd-person toggle should remain disabled")
 		return
 
 	# Verify AAA NavigationMesh, Spatial SFX3D bus, Melee knife, and Co-op Downed / 50% Revive

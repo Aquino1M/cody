@@ -120,6 +120,20 @@ var anim_player: AnimationPlayer = null
 var _walk_anim: String = ""
 var _run_anim: String = ""
 var _active_move_anim: String = ""
+var _offscreen_throttled: bool = false
+var _anim_throttle_tick: int = 0
+
+func set_offscreen_throttled(throttled: bool) -> void:
+	if _offscreen_throttled == throttled:
+		return
+	_offscreen_throttled = throttled
+	for em in _eye_meshes:
+		if is_instance_valid(em):
+			em.visible = not throttled
+	if anim_player:
+		anim_player.active = not throttled
+		if not throttled and _active_move_anim != "" and not anim_player.is_playing() and anim_player.has_animation(_active_move_anim):
+			anim_player.play(_active_move_anim, 0.1)
 var _attack_anim: String = ""
 var _death_anim: String = ""
 
@@ -614,11 +628,20 @@ func _physics_process(delta: float) -> void:
 func _sync_move_anim(actual_speed: float) -> void:
 	if not anim_player:
 		return
-	anim_player.active = true
 	var desired := _run_anim if (actual_speed >= 2.45 and _run_anim != "") else (_walk_anim if _walk_anim != "" else _run_anim)
 	if desired == "":
 		return
 	_active_move_anim = desired
+	if _offscreen_throttled:
+		_anim_throttle_tick += 1
+		if (_anim_throttle_tick % 5) != 0:
+			anim_player.active = false
+			return
+		anim_player.active = true
+		anim_player.advance(0.08)
+		anim_player.active = false
+		return
+	anim_player.active = true
 	# Match animation stride rate directly to ground speed to prevent foot-sliding/dragging
 	var ref_spd := 3.15 if _active_move_anim == _run_anim else 1.15
 	anim_player.speed_scale = clampf(actual_speed / ref_spd, 0.75, 2.35)

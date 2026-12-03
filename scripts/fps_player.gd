@@ -310,7 +310,6 @@ func _ready() -> void:
 	_build_weapon_detail_textures()
 	_build_fps_hands()
 	if not inspector_mode:
-		_build_third_person_body()
 		_setup_star_muzzle_flash()
 	if inspector_mode:
 		set_physics_process(false)
@@ -554,9 +553,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ek.keycode == KEY_X:
 			swap_weapon()
 			return
-		elif ek.keycode == KEY_V or ek.keycode == KEY_F5:
-			toggle_third_person()
-			return
 		elif ek.keycode == KEY_F:
 			try_melee()
 			return
@@ -594,10 +590,6 @@ func _physics_process(delta: float) -> void:
 		if _kill_streak_timer <= 0.0:
 			_kill_streak = 0
 	if _is_dead:
-		if is_instance_valid(_tp_body) and _tp_anim:
-			if _tp_anim.current_animation != "Death01" and _tp_anim.has_animation("Death01"):
-				_tp_anim.play("Death01", 0.1)
-			_tp_anim.advance(dt)
 		if world_ref != null and world_ref.has_method("get_alive_teammate_node"):
 			var ally: Node3D = world_ref.get_alive_teammate_node()
 			if is_instance_valid(ally) and is_instance_valid(camera):
@@ -1018,7 +1010,7 @@ func _physics_process(delta: float) -> void:
 		_optic_shader_mat.set_shader_parameter("u_aimed", _ads_blend)
 	var hide_for_scope := (cur_w_type == "sniper" and _ads_blend > 0.72 and not reloading)
 	if is_instance_valid(weapon_pivot):
-		weapon_pivot.visible = (not third_person) and (not downed) and (not hide_for_scope)
+		weapon_pivot.visible = (not downed) and (not hide_for_scope)
 
 	if trigger_pull > 0.0:
 		trigger_pull = maxf(0.0, trigger_pull - dt * 8.0)
@@ -1038,7 +1030,6 @@ func _physics_process(delta: float) -> void:
 	# Keep 2-Bone IK active even during reload so left hand cleanly detaches to magazine well and returns
 	_ik_blend = lerpf(_ik_blend, 1.0, clampf(dt * 14.0, 0.0, 1.0))
 	_apply_weapon_arm_pose()
-	_update_third_person_camera_and_anim(dt, horiz_speed, sprinting)
 
 	if muzzle_flash_timer > 0.0:
 		muzzle_flash_timer -= dt
@@ -1609,7 +1600,7 @@ func revive_from_downed() -> void:
 	_head_y_cur = 1.66
 	head.position.y = 1.66
 	if is_instance_valid(weapon_pivot):
-		weapon_pivot.visible = not third_person
+		weapon_pivot.visible = true
 	AudioSynth.play_revive()
 	emit_signal("game_message", "VOCÊ FOI REVIVIDO COM METADE DA VIDA (%d HP)!" % int(round(hp)), Color("#4ade80"))
 	emit_signal("stats_changed")
@@ -3331,106 +3322,26 @@ func _setup_star_muzzle_flash() -> void:
 	muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_third_person_body() -> void:
-	var rig := Operator3PRigScript.new()
-	rig.name = "PlayerModel3P"
-	rig.setup(0, 1, true)
-	rig.visible = false
-	_tp_body = rig
-	_tp_dusk_skel = rig.dusk_skel
-	_tp_anim = rig.anim_player
-	_tp_weapon_mount = rig.weapon_socket
-	_tp_name_lbl = rig.nametag_lbl
-	if is_instance_valid(_tp_name_lbl):
-		var my_nick := MarketService.get_display_name() if MarketService.is_logged_in() else "OPERADOR"
-		rig.update_nametag(my_nick, int(GameData.save_data.get("level", 1)), int(round(hp)), int(round(max_hp)), downed, 2.0)
-	add_child(_tp_body)
-	_rebuild_tp_weapon()
+	# Local player is locked to 1st person (FPS); 3P rig is only instantiated for remote Co-op teammates.
+	_tp_body = null
+	_tp_dusk_skel = null
+	_tp_anim = null
+	_tp_weapon_mount = null
+	_tp_name_lbl = null
 
 func _rebuild_tp_weapon() -> void:
-	if _tp_body is Operator3PRigScript:
-		(_tp_body as Operator3PRigScript).set_weapon(current_weapon, GameData.get_weapon_skin_id(current_weapon), 1)
-		return
-	for c in _tp_weapon_mount.get_children():
-		if c is Node3D:
-			(c as Node3D).visible = false
-		c.queue_free()
-	var len_m := float(GameData.WEAPONS.get(current_weapon, {}).get("length", 0.72))
-	var holder := Node3D.new()
-	Preview3DService.populate_weapon_node(holder, current_weapon, GameData.get_weapon_skin_id(current_weapon), len_m)
-	holder.position = Vector3(0.0, -0.02, -len_m * 0.24)
-	_tp_weapon_mount.add_child(holder)
+	return
 
 func toggle_third_person() -> void:
-	if _is_dead or _tp_body == null:
-		return
-	third_person = not third_person
+	# Local 3P camera toggle intentionally disabled for WebGL2 FPS performance.
+	third_person = false
 	if is_instance_valid(weapon_pivot):
-		weapon_pivot.visible = not third_person
-	if is_instance_valid(_tp_body):
-		_tp_body.visible = third_person
-	if not third_person and is_instance_valid(camera):
+		weapon_pivot.visible = not downed and not _is_dead
+	if is_instance_valid(camera) and not _is_dead:
 		camera.position = Vector3.ZERO
-	emit_signal("game_message", "CÂMERA: 3ª PESSOA (PERSONAGEM 3D)" if third_person else "CÂMERA: 1ª PESSOA", Color("#38bdf8"))
 
-func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinting: bool) -> void:
-	if not third_person or _tp_body == null:
-		return
-	if _tp_body is Operator3PRigScript:
-		var rig := _tp_body as Operator3PRigScript
-		_tp_body.rotation.y = yaw
-		var flags := (1 if sprinting else 0) | (2 if (_crouch_blend > 0.35 or _slide_timer > 0.0) else 0) | (4 if _ads_blend > 0.35 else 0) | (8 if is_on_floor() else 0) | (16 if downed else 0) | (32 if _is_dead else 0)
-		if _tp_shoot_timer > 0.0:
-			rig.trigger_fire()
-		if reloading and rig._reload_blend <= 0.05:
-			rig.trigger_action("reload")
-		var eff_vel := velocity
-		if Vector2(eff_vel.x, eff_vel.z).length() < horiz_speed:
-			eff_vel = -global_transform.basis.z * horiz_speed
-		rig.update_pose(dt, eff_vel, pitch, flags)
-		return
-	if is_instance_valid(camera):
-		var desired := Vector3(0.48, 0.14, 2.35)
-		var space := get_world_3d().direct_space_state if get_world_3d() else null
-		if space and _ray_query:
-			var from_p := head.global_position
-			var to_p := head.global_transform * desired
-			_ray_query.from = from_p
-			_ray_query.to = to_p
-			_ray_query.collision_mask = 1
-			var hit := space.intersect_ray(_ray_query)
-			_ray_query.collision_mask = 1 | 8
-			if not hit.is_empty():
-				var d := from_p.distance_to(hit["position"] as Vector3)
-				desired = desired.normalized() * maxf(0.45, d - 0.18)
-		camera.position = camera.position.lerp(desired, clampf(dt * 16.0, 0.0, 1.0))
-
-	if _tp_anim != null:
-		var target := "Pistol_Idle_Loop" if _tp_anim.has_animation("Pistol_Idle_Loop") else "Pistol_Idle"
-		if _tp_hit_timer > 0.0 and _tp_anim.has_animation("Hit_Chest"):
-			target = "Hit_Chest"
-		elif not is_on_floor():
-			target = "Jump_Loop" if _tp_anim.has_animation("Jump_Loop") else ("Jump" if _tp_anim.has_animation("Jump") else target)
-		elif reloading and _tp_anim.has_animation("Pistol_Reload"):
-			target = "Pistol_Reload"
-		elif _tp_shoot_timer > 0.0 and _tp_anim.has_animation("Pistol_Shoot"):
-			target = "Pistol_Shoot"
-		elif _crouch_blend > 0.35 or _slide_timer > 0.0:
-			if horiz_speed > 0.45 and _tp_anim.has_animation("Crouch_Fwd_Loop"):
-				target = "Crouch_Fwd_Loop"
-			elif _tp_anim.has_animation("Crouch_Idle_Loop"):
-				target = "Crouch_Idle_Loop"
-		elif sprinting and horiz_speed > 5.2:
-			target = "Sprint_Loop" if _tp_anim.has_animation("Sprint_Loop") else ("Sprint" if _tp_anim.has_animation("Sprint") else target)
-		elif horiz_speed > 0.45:
-			target = "Jog_Fwd_Loop" if _tp_anim.has_animation("Jog_Fwd_Loop") else ("Jog_Fwd" if _tp_anim.has_animation("Jog_Fwd") else target)
-		if _tp_anim.current_animation != target and _tp_anim.has_animation(target):
-			_tp_anim.play(target, 0.12)
-		_tp_anim.advance(dt)
-
-	if is_instance_valid(_tp_dusk_skel):
-		var ual_sk := _find_skeleton(_tp_body)
-		if is_instance_valid(ual_sk):
-			sync_duskline_from_ual(ual_sk, _tp_dusk_skel)
+func _update_third_person_camera_and_anim(_dt: float, _horiz_speed: float, _sprinting: bool) -> void:
+	return
 
 static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, tactical_arms: bool = true, move_spd: float = 0.0, anim_t: float = 0.0, aim_pitch: float = 0.0, wep_type: String = "rifle", aiming: bool = false, fire_kick: float = 0.0) -> void:
 	if not is_instance_valid(ual_skel) or not is_instance_valid(dusk_skel):

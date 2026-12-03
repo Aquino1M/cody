@@ -138,11 +138,14 @@ func _ready() -> void:
 	_build_map_occluders()
 	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
 		var batch_res := MapBatchOptimizerScript.optimize_static_map(map_geometry, true)
-		print("[WEB_BATCH %s] merged=%d batches=%d" % [map_id, int(batch_res.get("merged", 0)), int(batch_res.get("batches", 0))])
+		_vis_optimizer.reset(int(batch_res.get("chunks", 0)))
+		print("[WEB_BATCH %s] merged=%d batches=%d chunks=%d" % [map_id, int(batch_res.get("merged", 0)), int(batch_res.get("batches", 0)), int(batch_res.get("chunks", 0))])
+	else:
+		_vis_optimizer.reset(0)
 	_setup_zombies_systems(map_id)
 	player.world_ref = self
 	if OS.has_feature("web") and is_instance_valid(player.camera):
-		player.camera.far = 75.0
+		player.camera.far = 65.0
 	_prewarm_combat_shaders()
 	if map_cfg.has("spawn_pos"):
 		var sp_pos: Vector3 = map_cfg["spawn_pos"]
@@ -1694,8 +1697,10 @@ func _start_round(num: int) -> void:
 	ZombieSDK.record_round(num)
 	emit_signal("round_changed", num, count, count)
 
+const FPSVisibilityOptimizerScript := preload("res://scripts/maps/fps_visibility_optimizer.gd")
 var _zone_cull_timer: float = 0.0
 var _cullable_lights: Array[OmniLight3D] = []
+var _vis_optimizer := FPSVisibilityOptimizerScript.new()
 
 func _build_map_occluders() -> void:
 	var vp := get_viewport()
@@ -1750,19 +1755,12 @@ func _prewarm_combat_shaders() -> void:
 	)
 
 func _tick_room_zone_culling(dt: float) -> void:
-	if not OS.has_feature("web") or not is_instance_valid(player):
+	if not is_instance_valid(player) or not is_instance_valid(player.camera):
 		return
-	_zone_cull_timer -= dt
-	if _zone_cull_timer > 0.0:
-		return
-	_zone_cull_timer = 0.25
-	if _cullable_lights.is_empty():
-		for ch in map_geometry.find_children("*", "OmniLight3D", true, false):
-			_cullable_lights.append(ch as OmniLight3D)
-	var pp := player.global_position
-	for ol in _cullable_lights:
-		if is_instance_valid(ol):
-			ol.visible = pp.distance_squared_to(ol.global_position) <= 1764.0 # 42m radius
+	var extra_fx: Array[Node3D] = []
+	if is_instance_valid(_dust_mm):
+		extra_fx.append(_dust_mm)
+	_vis_optimizer.tick(dt, player.camera, map_geometry, zombies_root, extra_fx)
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
@@ -1839,9 +1837,7 @@ func _process(delta: float) -> void:
 						if is_instance_valid(player.camera):
 							player.camera.position = Vector3.ZERO
 						if is_instance_valid(player.weapon_pivot):
-							player.weapon_pivot.visible = not player.third_person
-						if is_instance_valid(player._tp_body):
-							player._tp_body.visible = player.third_person
+							player.weapon_pivot.visible = true
 					else:
 						player.hp = minf(player.max_hp, player.hp + 20.0)
 					player.emit_signal("stats_changed")

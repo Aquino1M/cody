@@ -512,7 +512,7 @@ theme_override_constants/outline_size = 3
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 11
-text = "GRUPO 935 // BUILD 1.0  •  [F4] TELA CHEIA  •  [F3] DEBUG  •  [F5] CÂMERA 3P"
+text = "GRUPO 935 // BUILD 1.0  •  [F4] TELA CHEIA  •  [F3] DEBUG"
 horizontal_alignment = 2
 
 [node name="ShopOverlay" type="PanelContainer" parent="."]
@@ -745,7 +745,7 @@ MOUSE ESQUERDO — Atirar  |  MOUSE DIREITO — Mirar (ADS)
 F — Facada Melee (+$130)  |  I — Inspecionar Arma  |  TAB — Placar
 R — Recarregar (Recarga Tática mais rápida)
 E — Portas / Arma Parede / Perks / Caixa / PaP / Segurar Reparar Janela (+10 pts) / Segurar 5s p/ Reviver
-H — Usar Medi-Shot  |  G — Jogar Granada  |  V — Câmera 1ª / 3ª Pessoa
+H — Usar Medi-Shot  |  G — Jogar Granada  |  I — Inspecionar Arma
 1 / 2 / Q / Scroll Mouse — Trocar entre as 2 armas  |  ESC — Pausar / Fechar Menus"
 
 [node name="CloseBtn" type="Button" parent="ControlsOverlay/VBox"]
