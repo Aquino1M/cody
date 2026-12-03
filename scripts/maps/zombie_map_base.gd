@@ -1871,7 +1871,7 @@ func _build_barricade_windows() -> void:
 		var to_in := Vector3(sin(yaw), 0.0, cos(yaw)).normalized()
 		var wroot := Node3D.new()
 		wroot.name = "BarricadeWin_%d" % wi
-		wroot.position = Vector3(pt.x, 0.0, pt.z)
+		wroot.position = Vector3(pt.x, pt.y, pt.z)
 		wroot.rotation.y = yaw
 		var has_alc := bool(wc.get("alcove", true))
 		# Window frame flush to wall opening (sill y=0.90 .. lintel y=2.60)
@@ -1957,10 +1957,10 @@ func _build_barricade_windows() -> void:
 		var app_offset := half_clear + (3.35 if has_alc else 0.90)
 		windows.append({
 			"zone": zname,
-			"pos": Vector3(pt.x, 0.0, pt.z),
-			"out_pos": Vector3(pt.x, 0.0, pt.z) - to_in * offset_io,
-			"approach_pos": Vector3(pt.x, 0.0, pt.z) - to_in * app_offset,
-			"in_pos": Vector3(pt.x, 0.0, pt.z) + to_in * offset_io,
+			"pos": Vector3(pt.x, pt.y, pt.z),
+			"out_pos": Vector3(pt.x, pt.y, pt.z) - to_in * offset_io,
+			"approach_pos": Vector3(pt.x, pt.y, pt.z) - to_in * app_offset,
+			"in_pos": Vector3(pt.x, pt.y, pt.z) + to_in * offset_io,
 			"boards": 4,
 			"board_meshes": bmeshes,
 			"node": wroot,

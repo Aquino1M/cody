@@ -408,15 +408,15 @@ static var MAPS := {
 			{"zone": "start", "pos": Vector3(-12.2, 0.0, 9.4), "rot_y": PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
 			{"zone": "start", "pos": Vector3(12.2, 0.0, 4.8), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
 			{"zone": "start", "pos": Vector3(12.2, 0.0, 10.6), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(-14.2, 0.0, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(5.6, 0.0, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-14.2, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(5.6, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
 		],
 		"zombie_spawns": {
 			"start": [
 				Vector3(-12.2, 0.2, -8.6), Vector3(-12.2, 0.2, -2.6),
 				Vector3(-12.2, 0.2, 3.4), Vector3(-12.2, 0.2, 9.4),
 				Vector3(12.2, 0.2, 4.8), Vector3(12.2, 0.2, 10.6),
-				Vector3(-14.2, 0.2, -57.675), Vector3(5.6, 0.2, -57.675),
+				Vector3(-14.2, 1.40, -57.675), Vector3(5.6, 1.40, -57.675),
 			],
 		},
 	},
