@@ -3507,7 +3507,7 @@ func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinti
 		if is_instance_valid(ual_sk):
 			sync_duskline_from_ual(ual_sk, _tp_dusk_skel)
 
-static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D) -> void:
+static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, tactical_arms: bool = true, move_spd: float = 0.0, anim_t: float = 0.0) -> void:
 	if not is_instance_valid(ual_skel) or not is_instance_valid(dusk_skel):
 		return
 	var rot_pi := Basis(Vector3.UP, PI)
@@ -3553,6 +3553,25 @@ static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D) 
 			var pel_off: Vector3 = rot_pi * (u_pose_g.origin - u_rest_g.origin)
 			var dp_rest_g: Basis = dusk_skel.get_bone_global_rest(dp).basis if dp >= 0 else Basis.IDENTITY
 			dusk_skel.set_bone_pose_position(di, dusk_skel.get_bone_rest(di).origin + dp_rest_g.inverse() * pel_off)
+	if tactical_arms:
+		var moving := move_spd > 0.35
+		var run_b := clampf((move_spd - 0.35) / 5.2, 0.0, 1.0) if moving else 0.0
+		var spr_m := 1.0 if move_spd > 5.0 else 0.0
+		var s := sin(anim_t * lerpf(7.8, 11.2, spr_m))
+		var arm_sw := s * lerpf(0.08, 0.22, spr_m) * run_b
+		var spr_carry := spr_m * 0.24
+		_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.05, 0.0, -0.06))
+		_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.56 - arm_sw - spr_carry * 0.35, -0.14 - spr_carry * 0.5, -0.58))
+		_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.62, 0.42 + spr_carry * 0.4, 0.0))
+		_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
+		_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.05, 0.0, 0.06))
+		_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.72 + arm_sw - spr_carry * 0.25, 0.28 + spr_carry * 0.4, 0.56))
+		_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.58, -0.58 - spr_carry * 0.35, 0.0))
+		_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+		var sway := sin(anim_t * 3.2) * (0.04 + 0.09 * run_b)
+		_pose_dusk_bone(dusk_skel, "antenna_1", _q_xyz(-0.08 * run_b + sway * 0.5, 0.0, sway))
+		_pose_dusk_bone(dusk_skel, "cape_1", _q_xyz(0.14 * run_b + absf(sway) * 0.4, 0.0, sway * 0.6))
+		_pose_dusk_bone(dusk_skel, "cape_2", _q_xyz(0.18 * run_b + sway * 0.5, 0.0, sway * 0.8))
 
 static func _pose_dusk_bone(sk: Skeleton3D, bname: String, q_char: Quaternion) -> void:
 	var idx := sk.find_bone(bname)

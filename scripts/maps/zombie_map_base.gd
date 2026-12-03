@@ -3059,7 +3059,7 @@ func _sync_multiplayer(dt: float) -> void:
 				if is_d:
 					rev_lbl.modulate = Color("#ef4444") if pulse_on else Color("#ffffff")
 			if is_instance_valid(anim):
-				var want_anim := "Pistol_Idle_Loop" if anim.has_animation("Pistol_Idle_Loop") else "Idle_Loop"
+				var want_anim := "Idle_Loop" if anim.has_animation("Idle_Loop") else ("Pistol_Idle_Loop" if anim.has_animation("Pistol_Idle_Loop") else "Idle")
 				if is_d and anim.has_animation("Death01"):
 					want_anim = "Death01"
 				elif not on_flr:
@@ -3069,12 +3069,12 @@ func _sync_multiplayer(dt: float) -> void:
 				elif spd > 0.4:
 					want_anim = "Jog_Fwd_Loop" if anim.has_animation("Jog_Fwd_Loop") else ("Walk_Loop" if anim.has_animation("Walk_Loop") else ("Walk" if anim.has_animation("Walk") else want_anim))
 				if anim.current_animation != want_anim and anim.has_animation(want_anim):
-					anim.play(want_anim, 0.12)
+					anim.play(want_anim, 0.14)
 				anim.advance(dt)
 			var dsk: Skeleton3D = rp.get("dusk_skel", null)
 			var usk: Skeleton3D = rp.get("ual_skel", null)
 			if is_instance_valid(dsk) and is_instance_valid(usk):
-				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(usk, dsk)
+				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(usk, dsk, not is_d, spd, float(Time.get_ticks_msec()) * 0.001)
 			if is_d and not p_downed and is_instance_valid(player) and _dist_xz(player.global_position, n.global_position) < 3.2:
 				any_down_near = str(uname)
 
@@ -3227,9 +3227,10 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 						dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 						dmat.metallic_texture = do_t
 						dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-					dmat.albedo_color = Color("#9aa694")
-					dmat.roughness = 0.86
-					dmat.metallic = 0.22
+					dmat.albedo_color = Color("#687460")
+					dmat.ao_light_affect = 0.70
+					dmat.roughness = 0.90
+					dmat.metallic = 0.0
 					var dms: Array = []
 					_collect_meshes_recursive(dop, dms)
 					for dm in dms:
@@ -3245,19 +3246,19 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 				for aname in ["Idle_Loop", "Pistol_Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop"]:
 					if anim_p.has_animation(aname):
 						anim_p.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
-				if anim_p.has_animation("Pistol_Idle_Loop"):
-					anim_p.play("Pistol_Idle_Loop")
+				if anim_p.has_animation("Idle_Loop"):
+					anim_p.play("Idle_Loop")
 					anim_p.advance(0.05)
 			if is_instance_valid(ual_skel) and is_instance_valid(dusk_skel):
-				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(ual_skel, dusk_skel)
-			var sk := ual_skel if is_instance_valid(ual_skel) else dusk_skel
+				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(ual_skel, dusk_skel, true, 0.0, 0.0)
+			var sk := dusk_skel if is_instance_valid(dusk_skel) else ual_skel
 			if sk and sk.find_bone("hand_r") >= 0:
 				var att := BoneAttachment3D.new()
 				att.name = "RemoteRightHand"
 				att.bone_name = "hand_r"
 				sk.add_child(att)
 				wep_mount = Node3D.new()
-				wep_mount.position = Vector3(0.0, 0.06, 0.02)
+				wep_mount.position = Vector3(0.0, 0.055, 0.025)
 				wep_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 				att.add_child(wep_mount)
 		if body_inst == null:

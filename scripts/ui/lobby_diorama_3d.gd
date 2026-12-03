@@ -394,9 +394,10 @@ func _build_hero_operator() -> void:
 				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				dmat.metallic_texture = do_t
 				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.albedo_color = Color("#9aa694")
-			dmat.roughness = 0.86
-			dmat.metallic = 0.22
+			dmat.albedo_color = Color("#687460")
+			dmat.ao_light_affect = 0.70
+			dmat.roughness = 0.90
+			dmat.metallic = 0.0
 			var dms: Array[MeshInstance3D] = []
 			_collect_meshes(dop, dms)
 			for dm in dms:
@@ -412,7 +413,7 @@ func _build_hero_operator() -> void:
 				_hero_anim.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
 		_hero_anim.speed_scale = 0.78
 		_hero_anim.active = DisplayServer.get_name() != "headless"
-		for pref: String in ["Pistol_Idle_Loop", "Pistol_Idle", "Idle_Loop"]:
+		for pref: String in ["Idle_Loop", "Pistol_Idle_Loop", "Pistol_Idle"]:
 			if _hero_anim.has_animation(pref):
 				_hero_anim.play(pref)
 				_hero_anim.advance(0.05)
@@ -429,17 +430,18 @@ func _build_hero_operator() -> void:
 			_attach_bone_part(sk, "spine_03", Vector3(0.19, 0.075, 0.042), Vector3(0.0, -0.025, 0.120), Vector3.ZERO, gear_mat)
 			_attach_bone_part(sk, "upperarm_r", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
 			_attach_bone_part(sk, "upperarm_l", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
-		if sk.find_bone("hand_r") >= 0:
+		var wep_sk := _hero_dusk_skel if is_instance_valid(_hero_dusk_skel) else sk
+		if wep_sk.find_bone("hand_r") >= 0:
 			var att := BoneAttachment3D.new()
 			att.name = "HeroRightHand"
 			att.bone_name = "hand_r"
-			sk.add_child(att)
+			wep_sk.add_child(att)
 			_hero_weapon_mount = Node3D.new()
-			_hero_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
+			_hero_weapon_mount.position = Vector3(0.0, 0.055, 0.025)
 			_hero_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 			att.add_child(_hero_weapon_mount)
 		if is_instance_valid(_hero_dusk_skel):
-			Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(sk, _hero_dusk_skel)
+			Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(sk, _hero_dusk_skel, true, 0.0, 0.0)
 
 func _build_zombie_silhouettes() -> void:
 	if not ResourceLoader.exists(ZOMBIE_MODEL_PATH):
@@ -656,7 +658,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_hero_root):
 		_hero_root.rotation_degrees.y = -56.0 + sin(_time * 0.55) * 4.5
 	if is_instance_valid(_hero_ual_skel) and is_instance_valid(_hero_dusk_skel):
-		Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(_hero_ual_skel, _hero_dusk_skel)
+		Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(_hero_ual_skel, _hero_dusk_skel, true, 0.0, _time)
 
 	# Camera breathing + smooth mouse parallax
 	var vp := get_viewport()
