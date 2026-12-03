@@ -1545,8 +1545,8 @@ func _update_telemetry(dt: float) -> void:
 				if cur_fps > 0 and cur_fps < 48:
 					_web_low_fps_streak += 1
 					_web_high_fps_streak = 0
-					if _web_low_fps_streak >= 2 and cur_sc > 0.60:
-						cur_sc = maxf(0.60, snappedf(cur_sc - 0.05, 0.01))
+					if _web_low_fps_streak >= 2 and cur_sc > 0.50:
+						cur_sc = maxf(0.50, snappedf(cur_sc - 0.05, 0.01))
 						GameData.save_data["render_scale"] = cur_sc
 						vp_w.scaling_3d_scale = cur_sc
 						_web_low_fps_streak = 0

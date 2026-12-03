@@ -527,6 +527,14 @@ func load_save() -> void:
 				for k in parsed.keys():
 					if save_data.has(k):
 						save_data[k] = parsed[k]
+	if OS.has_feature("web"):
+		var raw_ls = JavaScriptBridge.eval("window.localStorage ? (localStorage.getItem('cody_zombies_prefs') || '') : ''")
+		if typeof(raw_ls) == TYPE_STRING and str(raw_ls) != "":
+			var ls_parsed = JSON.parse_string(str(raw_ls))
+			if typeof(ls_parsed) == TYPE_DICTIONARY:
+				for k in ls_parsed.keys():
+					if save_data.has(k):
+						save_data[k] = ls_parsed[k]
 	if typeof(save_data["owned_skins"]) != TYPE_DICTIONARY:
 		save_data["owned_skins"] = {"standard": true}
 	save_data["owned_skins"]["standard"] = true
@@ -681,6 +689,24 @@ func write_save() -> void:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(save_data, "\t"))
+	if OS.has_feature("web"):
+		var prefs := {
+			"sensitivity": save_data.get("sensitivity", 0.0022),
+			"fov": save_data.get("fov", 78.0),
+			"render_scale": save_data.get("render_scale", 0.80),
+			"graphics_quality": save_data.get("graphics_quality", 0),
+			"show_fps": save_data.get("show_fps", true),
+			"motion_blur": save_data.get("motion_blur", true),
+			"fx_aa": save_data.get("fx_aa", true),
+			"fx_glow": save_data.get("fx_glow", true),
+			"fx_shake": save_data.get("fx_shake", true),
+			"fx_particles": save_data.get("fx_particles", true),
+			"master_volume": save_data.get("master_volume", 0.85),
+			"sfx_muted": save_data.get("sfx_muted", false),
+			"invert_y": save_data.get("invert_y", false),
+		}
+		var b64 := Marshalls.utf8_to_base64(JSON.stringify(prefs))
+		JavaScriptBridge.eval("try{localStorage.setItem('cody_zombies_prefs',atob('%s'))}catch(e){}" % b64)
 
 func flush_save() -> void:
 	if _save_dirty:

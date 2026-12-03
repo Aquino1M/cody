@@ -2512,7 +2512,7 @@ func _on_close_controls_pressed() -> void:
 func _sync_settings_widgets() -> void:
 	sens_slider.value = float(GameData.save_data.get("sensitivity", 0.0022)) * 1000.0
 	fov_slider.value = float(GameData.save_data.get("fov", 78.0))
-	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.85 if OS.has_feature("web") else 0.75)) * 100.0)
+	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.80 if OS.has_feature("web") else 0.75)) * 100.0)
 	quality_option.selected = 0 if OS.has_feature("web") else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
 	quality_option.disabled = OS.has_feature("web")
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
@@ -2545,10 +2545,10 @@ func apply_graphics_and_audio_settings() -> void:
 	var is_web := OS.has_feature("web")
 	if is_web:
 		GameData.save_data["graphics_quality"] = 0
-		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.85)), 0.72, 1.0)
+		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.80)), 0.50, 1.0)
 	var vp := get_viewport()
 	if vp:
-		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.80 if is_web else 0.75)), 0.60 if is_web else 0.50, 1.0)
+		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.80 if is_web else 0.75)), 0.50, 1.0)
 		var is_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if is_compat else Viewport.SCALING_3D_MODE_FSR
 		vp.scaling_3d_scale = rscale
