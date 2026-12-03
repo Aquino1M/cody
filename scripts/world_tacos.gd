@@ -106,7 +106,7 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.mesh != null:
 			var raw_name := mi.name
-			var stripped := raw_name.trim_prefix("VL__").trim_prefix("LM__")
+			var stripped := raw_name.trim_prefix("VL__").trim_prefix("LM__").trim_prefix("GL__").trim_prefix("arch_GL_")
 			for s in mi.mesh.get_surface_count():
 				var cur := mi.mesh.surface_get_material(s)
 				var mkey := ""
@@ -128,7 +128,8 @@ func _add_depot_collider(center: Vector3, half_ext: Vector3, yaw: float, surf: S
 	sb.name = "DepotCol_" + surf
 	sb.position = center
 	sb.rotation.y = yaw
-	sb.collision_layer = (1 if block_move else 0) | (1 if block_bullets else 0)
+	# Layer 1 = solid wall (blocks movement + bullets); Layer 16 = chainlink/railing (blocks player movement, lets bullets pass cleanly!)
+	sb.collision_layer = 1 if block_bullets else 16
 	sb.set_meta("surface", surf)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
@@ -205,16 +206,32 @@ func _build_map_environment() -> void:
 			_apply_depot_materials_recursive(inst, mat_defs)
 			map_geometry.add_child(inst)
 
-	# 3. Build watertight safety subfloor + all 297 surface-tagged colliders from level.json
+	# 3. Build watertight safety subfloor + all surface-tagged colliders from level.json (skipping cutouts around COD barricade windows!)
 	var safety_floor := _add_collider_box("DepotSafetyFloor", Vector3(2.0, -0.55, -24.5), Vector3(72.0, 1.0, 92.0), map_geometry)
 	safety_floor.set_meta("surface", "concrete")
+	var win_cutouts: Array[Vector3] = [
+		Vector3(-12.2, 0.0, -8.6), Vector3(-12.2, 0.0, -2.6),
+		Vector3(-12.2, 0.0, 3.4), Vector3(-12.2, 0.0, 9.4),
+		Vector3(12.2, 0.0, 4.8), Vector3(12.2, 0.0, 10.6),
+		Vector3(-14.2, 0.0, -57.675), Vector3(5.6, 0.0, -57.675),
+	]
 	for c_raw in lj.get("colliders", []):
 		var c: Dictionary = c_raw
 		var cp: Array = c["c"]
 		var ch: Array = c["h"]
+		var cpos := Vector3(float(cp[0]), float(cp[1]), float(cp[2]))
+		var che := Vector3(float(ch[0]), float(ch[1]), float(ch[2]))
+		var skip_win := false
+		if cpos.y < 3.5 and che.x < 3.0 and che.z < 3.0:
+			for wp in win_cutouts:
+				if absf(cpos.x - wp.x) < 0.8 and absf(cpos.z - wp.z) < 1.2:
+					skip_win = true
+					break
+		if skip_win:
+			continue
 		_add_depot_collider(
-			Vector3(float(cp[0]), float(cp[1]), float(cp[2])),
-			Vector3(float(ch[0]), float(ch[1]), float(ch[2])),
+			cpos,
+			che,
 			float(c.get("yaw", 0.0)),
 			str(c.get("s", "concrete")),
 			bool(c.get("b", true)),
@@ -226,62 +243,10 @@ func _build_map_environment() -> void:
 		_add_depot_ramp(r_raw as Dictionary)
 
 	# 5. Build all 12 reflective dusk rain puddles + register water puddle zones for footsteps/impacts
-	var puddle_mat := StandardMaterial3D.new()
-	puddle_mat.albedo_color = Color(0.10, 0.13, 0.17, 0.56)
-	puddle_mat.metallic = 0.65
-	puddle_mat.roughness = 0.06
-	puddle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var pud_cyl := CylinderMesh.new()
-	pud_cyl.top_radius = 1.0
-	pud_cyl.bottom_radius = 1.0
-	pud_cyl.height = 0.012
-	pud_cyl.radial_segments = 18
-	_water_puddles.clear()
-	for p_raw in lj.get("puddles", []):
-		var pa: Array = p_raw
-		if pa.size() >= 5:
-			var px := float(pa[0])
-			var pz := float(pa[1])
-			var rx := float(pa[2])
-			var rz := float(pa[3])
-			var ry := float(pa[4])
-			_water_puddles.append({"x": px, "z": pz, "rx": rx, "rz": rz})
-			var pmi := MeshInstance3D.new()
-			pmi.mesh = pud_cyl
-			pmi.material_override = puddle_mat
-			pmi.position = Vector3(px, 0.012, pz)
-			pmi.rotation.y = ry
-			pmi.scale = Vector3(rx, 1.0, rz)
-			pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			map_geometry.add_child(pmi)
+	_spawn_water_puddles(lj.get("puddles", []))
 
 	# 6. Place AAA Duskline Tactical Gunsmith Workbench (depot9_station.glb) inside Warehouse
-	if ResourceLoader.exists(DEPOT9_STATION_GLB):
-		var st_sc := ResourceLoader.load(DEPOT9_STATION_GLB)
-		if st_sc is PackedScene:
-			var st_inst := (st_sc as PackedScene).instantiate() as Node3D
-			st_inst.name = "DusklineWorkbench"
-			st_inst.position = Vector3(-7.6, 0.396, 12.6)
-			st_inst.rotation.y = PI
-			var s_mat := StandardMaterial3D.new()
-			var sa := ResourceLoader.load("res://assets/models/maps/depot9/shop_albedo.webp")
-			if sa is Texture2D:
-				s_mat.albedo_texture = sa
-			if not OS.has_feature("web"):
-				var sn := ResourceLoader.load("res://assets/models/maps/depot9/shop_normal.webp")
-				if sn is Texture2D:
-					s_mat.normal_enabled = true
-					s_mat.normal_texture = sn
-				var sarm := ResourceLoader.load("res://assets/models/maps/depot9/shop_arm.webp")
-				if sarm is Texture2D:
-					s_mat.roughness_texture = sarm
-					s_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-					s_mat.metallic_texture = sarm
-					s_mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			s_mat.roughness = 0.72
-			s_mat.metallic = 0.35
-			_apply_single_mat_recursive(st_inst, s_mat)
-			map_geometry.add_child(st_inst)
+	_spawn_duskline_workbench(Vector3(-7.6, 0.396, 12.6), PI)
 
 	# 7. Place 6 strategic industrial dusk OmniLights (strictly <= 7 WebGL2 budget!)
 	var is_web := OS.has_feature("web")
@@ -309,8 +274,11 @@ func _build_map_environment() -> void:
 		{"name": "DepotWestWall", "along_x": false, "fixed": -12.2, "thickness": 0.40, "span_start": -18.0, "span_end": 14.0, "openings": [
 			{"kind": "window", "center": -8.6, "width": 2.2},
 			{"kind": "window", "center": -2.6, "width": 2.2},
+			{"kind": "window", "center": 3.4, "width": 2.2},
+			{"kind": "window", "center": 9.4, "width": 2.2},
 		]},
 		{"name": "DepotEastWall", "along_x": false, "fixed": 12.2, "thickness": 0.40, "span_start": -18.0, "span_end": 14.0, "openings": [
+			{"kind": "window", "center": 4.8, "width": 2.2},
 			{"kind": "window", "center": 10.6, "width": 2.2},
 		]},
 		{"name": "DepotSouthWall", "along_x": true, "fixed": 14.2, "thickness": 0.40, "span_start": -12.0, "span_end": 12.0, "openings": []},
@@ -320,23 +288,4 @@ func _build_map_environment() -> void:
 			{"kind": "window", "center": -14.2, "width": 2.2},
 			{"kind": "window", "center": 5.6, "width": 2.2},
 		]},
-		{"name": "DepotWestFence", "along_x": false, "fixed": -25.5, "thickness": 0.24, "span_start": -57.6, "span_end": -31.6, "openings": [
-			{"kind": "window", "center": -44.6, "width": 2.2},
-		]},
-		{"name": "DepotEastFence", "along_x": false, "fixed": 26.0, "thickness": 0.24, "span_start": -57.6, "span_end": -31.6, "openings": [
-			{"kind": "window", "center": -44.6, "width": 2.2},
-		]},
-		{"name": "DepotEastBayWall", "along_x": false, "fixed": 28.85, "thickness": 0.30, "span_start": -15.2, "span_end": -1.6, "openings": [
-			{"kind": "window", "center": -8.4, "width": 2.2},
-		]},
 	]
-
-func _apply_single_mat_recursive(n: Node, mat: StandardMaterial3D) -> void:
-	if n is MeshInstance3D:
-		var mi := n as MeshInstance3D
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if mi.mesh != null:
-			for s in mi.mesh.get_surface_count():
-				mi.set_surface_override_material(s, mat)
-	for ch in n.get_children():
-		_apply_single_mat_recursive(ch, mat)

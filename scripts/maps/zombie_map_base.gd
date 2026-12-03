@@ -650,6 +650,13 @@ func _add_solid_box(box_name: String, pos: Vector3, sz: Vector3, mat: Material, 
 	body.name = box_name
 	body.collision_layer = 1
 	body.collision_mask = 0
+	var bn := box_name.to_lower()
+	if "metal" in bn or "rail" in bn or "catraca" in bn or "psd" in bn or "train" in bn or "steel" in bn or "beam" in bn or "duct" in bn:
+		body.set_meta("surface", "metal")
+	elif "wood" in bn or "crate" in bn or "desk" in bn or "shelf" in bn or "board" in bn:
+		body.set_meta("surface", "wood")
+	else:
+		body.set_meta("surface", "concrete")
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = sz
@@ -3660,3 +3667,76 @@ func _update_sentry_turret(dt: float) -> void:
 		head.rotation.y += dt * 0.85
 		if is_instance_valid(laser):
 			laser.visible = false
+
+func _spawn_water_puddles(puddles: Array) -> void:
+	_water_puddles.clear()
+	if puddles.is_empty():
+		return
+	var puddle_mat := StandardMaterial3D.new()
+	puddle_mat.albedo_color = Color(0.10, 0.13, 0.17, 0.56)
+	puddle_mat.metallic = 0.65
+	puddle_mat.roughness = 0.06
+	puddle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pud_cyl := CylinderMesh.new()
+	pud_cyl.top_radius = 1.0
+	pud_cyl.bottom_radius = 1.0
+	pud_cyl.height = 0.012
+	pud_cyl.radial_segments = 18
+	for p_raw in puddles:
+		var pa: Array = p_raw
+		if pa.size() >= 5:
+			var px := float(pa[0])
+			var pz := float(pa[1])
+			var rx := float(pa[2])
+			var rz := float(pa[3])
+			var ry := float(pa[4])
+			_water_puddles.append({"x": px, "z": pz, "rx": rx, "rz": rz})
+			var pmi := MeshInstance3D.new()
+			pmi.mesh = pud_cyl
+			pmi.material_override = puddle_mat
+			pmi.position = Vector3(px, 0.014, pz)
+			pmi.rotation.y = ry
+			pmi.scale = Vector3(rx, 1.0, rz)
+			pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			map_geometry.add_child(pmi)
+
+func _spawn_duskline_workbench(pos: Vector3, rot_y: float) -> void:
+	var glb_path := "res://assets/models/maps/depot9/depot9_station.glb"
+	if not ResourceLoader.exists(glb_path):
+		return
+	var st_sc := ResourceLoader.load(glb_path)
+	if not (st_sc is PackedScene):
+		return
+	var st_inst := (st_sc as PackedScene).instantiate() as Node3D
+	st_inst.name = "DusklineWorkbench"
+	st_inst.position = pos
+	st_inst.rotation.y = rot_y
+	var s_mat := StandardMaterial3D.new()
+	var sa := ResourceLoader.load("res://assets/models/maps/depot9/shop_albedo.webp")
+	if sa is Texture2D:
+		s_mat.albedo_texture = sa
+	if not OS.has_feature("web"):
+		var sn := ResourceLoader.load("res://assets/models/maps/depot9/shop_normal.webp")
+		if sn is Texture2D:
+			s_mat.normal_enabled = true
+			s_mat.normal_texture = sn
+		var sarm := ResourceLoader.load("res://assets/models/maps/depot9/shop_arm.webp")
+		if sarm is Texture2D:
+			s_mat.roughness_texture = sarm
+			s_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			s_mat.metallic_texture = sarm
+			s_mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	s_mat.roughness = 0.72
+	s_mat.metallic = 0.35
+	_apply_mat_recursive_wb(st_inst, s_mat)
+	map_geometry.add_child(st_inst)
+
+func _apply_mat_recursive_wb(n: Node, mat: StandardMaterial3D) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, mat)
+	for ch in n.get_children():
+		_apply_mat_recursive_wb(ch, mat)

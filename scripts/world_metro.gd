@@ -358,6 +358,20 @@ func _build_metro_station() -> void:
 		l.shadow_enabled = false
 		map_geometry.add_child(l)
 
+	# 14. AAA Tactical Systems: Explosive Barrels, Sentry Turret Pad, Gunsmith Workbench & Reflective Puddles
+	_spawn_explosive_barrels([
+		Vector3(18.0, 0.0, -14.0), Vector3(18.0, 0.0, 14.0),
+		Vector3(-18.0, 0.0, -14.0), Vector3(-18.0, 0.0, 14.0),
+		Vector3(-8.0, 0.0, -32.0), Vector3(8.0, 0.0, 32.0),
+	])
+	_setup_sentry_turret_pad(Vector3(16.0, 0.0, 2.0), PI * 0.5)
+	_spawn_duskline_workbench(Vector3(28.0, 0.0, 26.0), -PI * 0.5)
+	_spawn_water_puddles([
+		[18.0, -6.0, 2.1, 1.5, 0.3], [19.0, 10.0, 1.9, 1.4, 1.2],
+		[-18.0, -6.0, 2.2, 1.6, 0.7], [-19.0, 10.0, 2.0, 1.5, 2.2],
+		[0.0, -28.0, 2.6, 1.8, 0.5], [0.0, 28.0, 2.6, 1.8, 1.9],
+	])
+
 func _add_visual_box(box_name: String, pos: Vector3, sz: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = box_name

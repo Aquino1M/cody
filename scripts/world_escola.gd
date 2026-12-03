@@ -165,3 +165,17 @@ func _build_map_environment() -> void:
 		_add_floor_decal("res://assets/maps/shared_decals/decal_crack.png", crk, Vector2(2.8, 2.8), crk.x * 0.5, 0.68)
 	_add_wall_decal("res://assets/maps/shared_decals/decal_graffiti_br.png", Vector3(-12.64, 1.9, 18.0), Vector2(2.8, 1.4), PI * 0.5, 0.82)
 	_add_wall_decal("res://assets/maps/shared_decals/decal_graffiti_br.png", Vector3(0.0, 2.1, -33.54), Vector2(3.4, 1.7), 0.0, 0.82)
+
+	# 8. AAA Tactical Systems: Explosive Barrels, Sentry Turret Pad, Gunsmith Workbench & Reflective Puddles
+	_spawn_explosive_barrels([
+		Vector3(-6.0, 0.0, 15.0), Vector3(6.0, 0.0, 15.0),
+		Vector3(-26.0, 0.0, 12.0), Vector3(26.0, 0.0, 12.0),
+		Vector3(-12.0, 0.0, -18.0), Vector3(12.0, 0.0, -18.0),
+	])
+	_setup_sentry_turret_pad(Vector3(0.0, 0.0, 5.5), 0.0)
+	_spawn_duskline_workbench(Vector3(35.2, 0.0, 7.5), -PI * 0.5)
+	_spawn_water_puddles([
+		[-5.0, 18.0, 1.8, 1.4, 0.4], [5.5, 17.5, 1.7, 1.3, 1.3],
+		[-24.0, 4.0, 1.9, 1.5, 0.8], [24.0, 4.0, 1.9, 1.5, 2.0],
+		[0.0, -14.0, 2.5, 1.9, 0.2],
+	])
