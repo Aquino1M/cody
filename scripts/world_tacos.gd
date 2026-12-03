@@ -53,6 +53,8 @@ func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3
 	mat.albedo_color = col
 	mat.metallic = clampf(float(mdef.get("metal", 0.0)), 0.0, 1.0)
 	mat.roughness = clampf(float(mdef.get("rough", 0.85)), 0.08, 1.0)
+	if not flags.has("alpha") and not flags.has("fence"):
+		mat.cull_mode = BaseMaterial3D.CULL_BACK
 
 	var alb := _load_depot_tex(str(mdef.get("map", "")))
 	if alb != null:
@@ -127,11 +129,13 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 			mi.visible = false
 			return
 		var is_outside_backdrop := false
+		var is_high_ceiling := false
 		if mi.mesh != null:
 			var aabb := mi.mesh.get_aabb()
 			var wc: Vector3 = mi.transform * aabb.get_center()
 			# Playable Depot 9 yard perimeter: X in [-27.5, 27.5], Z in [-59.5, 20.5]
 			is_outside_backdrop = absf(wc.x) > 27.5 or wc.z < -59.5 or wc.z > 20.5
+			is_high_ceiling = (wc.y - aabb.size.y * 0.5) > 4.2
 		if OS.has_feature("web"):
 			var rn := mi.name
 			if is_outside_backdrop:
@@ -152,7 +156,7 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 					mkey = stripped
 				elif mat_defs.has(raw_name):
 					mkey = raw_name
-				if is_outside_backdrop:
+				if is_outside_backdrop or (OS.has_feature("web") and is_high_ceiling):
 					var bcol := Color("#5A4E44")
 					if mkey != "" and mat_defs[mkey] is Dictionary:
 						var c_arr: Array = (mat_defs[mkey] as Dictionary).get("color", [0.45, 0.40, 0.36])

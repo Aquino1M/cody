@@ -135,11 +135,15 @@ func _ready() -> void:
 	_build_map_environment()
 	_apply_world_atmosphere()
 	_setup_aaa_horror_details()
+	_build_map_occluders()
 	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
 		var batch_res := MapBatchOptimizerScript.optimize_static_map(map_geometry, true)
 		print("[WEB_BATCH %s] merged=%d batches=%d" % [map_id, int(batch_res.get("merged", 0)), int(batch_res.get("batches", 0))])
 	_setup_zombies_systems(map_id)
 	player.world_ref = self
+	if OS.has_feature("web") and is_instance_valid(player.camera):
+		player.camera.far = 75.0
+	_prewarm_combat_shaders()
 	if map_cfg.has("spawn_pos"):
 		var sp_pos: Vector3 = map_cfg["spawn_pos"]
 		if NetService.is_multiplayer_match():
@@ -1690,10 +1694,81 @@ func _start_round(num: int) -> void:
 	ZombieSDK.record_round(num)
 	emit_signal("round_changed", num, count, count)
 
+var _zone_cull_timer: float = 0.0
+var _cullable_lights: Array[OmniLight3D] = []
+
+func _build_map_occluders() -> void:
+	var vp := get_viewport()
+	if vp != null:
+		vp.use_occlusion_culling = true
+	if _registered_walls.is_empty():
+		return
+	var occ_root := Node3D.new()
+	occ_root.name = "MapOccluders"
+	map_geometry.add_child(occ_root)
+	for w_raw in _registered_walls:
+		if typeof(w_raw) != TYPE_DICTIONARY:
+			continue
+		var w: Dictionary = w_raw
+		var ops: Array = w.get("openings", [])
+		if not ops.is_empty():
+			continue # skip walls with windows/doors so visibility stays clean
+		var along_x := bool(w.get("along_x", true))
+		var fixed := float(w.get("fixed", 0.0))
+		var thick := maxf(0.25, float(w.get("thickness", 0.4)))
+		var s0 := float(w.get("span_start", -10.0))
+		var s1 := float(w.get("span_end", 10.0))
+		var span := absf(s1 - s0)
+		if span < 3.0:
+			continue
+		var mid := (s0 + s1) * 0.5
+		var occ := OccluderInstance3D.new()
+		var box := BoxOccluder3D.new()
+		box.size = Vector3(span, 3.8, thick) if along_x else Vector3(thick, 3.8, span)
+		occ.occluder = box
+		occ.position = Vector3(mid, 1.9, fixed) if along_x else Vector3(fixed, 1.9, mid)
+		occ_root.add_child(occ)
+
+func _prewarm_combat_shaders() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var warm := Node3D.new()
+	warm.name = "ShaderWarmupRig"
+	warm.position = Vector3(0.0, -45.0, 0.0)
+	add_child(warm)
+	for m in [_shared_cobble_mat, _shared_brick_mat, _shared_hazard_mat]:
+		if m != null:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.2, 0.2, 0.2)
+			mi.mesh = bm
+			mi.material_override = m
+			warm.add_child(mi)
+	get_tree().create_timer(0.35).timeout.connect(func():
+		if is_instance_valid(warm):
+			warm.queue_free()
+	)
+
+func _tick_room_zone_culling(dt: float) -> void:
+	if not OS.has_feature("web") or not is_instance_valid(player):
+		return
+	_zone_cull_timer -= dt
+	if _zone_cull_timer > 0.0:
+		return
+	_zone_cull_timer = 0.25
+	if _cullable_lights.is_empty():
+		for ch in map_geometry.find_children("*", "OmniLight3D", true, false):
+			_cullable_lights.append(ch as OmniLight3D)
+	var pp := player.global_position
+	for ol in _cullable_lights:
+		if is_instance_valid(ol):
+			ol.visible = pp.distance_squared_to(ol.global_position) <= 1764.0 # 42m radius
+
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	var dt := minf(delta, 0.05)
+	_tick_room_zone_culling(dt)
 
 	for key in ["insta_kill", "double_points"]:
 		if active_powerups[key] > 0.0:
