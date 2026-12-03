@@ -227,6 +227,8 @@ func record_combat_hit(dmg: int, killed: bool, is_head: bool, weapon_type: Strin
 	if killed:
 		p["bp_xp"] = int(p["bp_xp"]) + (9 if is_head else 6)
 	GameData._save_dirty = true
+	if Engine.has_singleton("CloudSyncManager") or get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.record_combat_delta(1 if killed else 0, 1 if (killed and is_head) else 0, 0, 0, (9 if is_head else 6) if killed else 0, 0)
 
 func record_round_cleared() -> void:
 	var p := ensure_initialized()
@@ -236,6 +238,9 @@ func record_round_cleared() -> void:
 		st["rounds_cleared"] = int(st.get("rounds_cleared", 0)) + 1
 	p["bp_xp"] = int(p["bp_xp"]) + 35
 	GameData._save_dirty = true
+	if get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.record_combat_delta(0, 0, 1, 0, 35, 0)
+		CloudSyncManager.flush_sync("round_end")
 
 ## Balanced end-of-match reward scaled by round reached + combat performance (anti-exploit on Round 1).
 func award_match_completion(final_round: int, kills: int, headshots: int) -> Dictionary:
@@ -254,6 +259,9 @@ func award_match_completion(final_round: int, kills: int, headshots: int) -> Dic
 	GameData.add_xp_and_coins(total_xp, coins_gain)
 	p["bp_xp"] = int(p.get("bp_xp", 0)) + bp_xp_gain
 	GameData.write_save()
+	if get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.record_combat_delta(0, 0, 0, total_xp, bp_xp_gain, coins_gain)
+		CloudSyncManager.flush_sync("match_end", true)
 	var new_lvl := int(GameData.save_data.get("level", 1))
 	return {
 		"xp": total_xp,
@@ -318,6 +326,9 @@ func claim_mission(period_key: String, mission_id: String) -> Dictionary:
 					p["star_streak_day_idx"] = day_idx
 					p["star_streak"] = int(p.get("star_streak", 0)) + 1
 			GameData.write_save()
+			if get_node_or_null("/root/CloudSyncManager") != null:
+				CloudSyncManager.mark_dirty("mission_claim")
+				CloudSyncManager.flush_sync("menu_claim")
 			var msg := "Missão resgatada: +%d Moedas • +%d XP Passe • +1 Estrela" % [coins, xp_gain]
 			emit_signal("progression_changed", msg, false)
 			return {"ok": true, "coins": coins, "bp_xp": xp_gain, "msg": msg}
@@ -336,6 +347,9 @@ func claim_star_tier(tier_1_to_7: int) -> Dictionary:
 	var reward := int(STAR_REWARDS[tier_1_to_7 - 1])
 	GameData.save_data["coins"] = int(GameData.save_data["coins"]) + reward
 	GameData.write_save()
+	if get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.mark_dirty("star_claim")
+		CloudSyncManager.flush_sync("menu_claim")
 	var msg := "Estrela %d resgatada: +%d Moedas" % [tier_1_to_7, reward]
 	emit_signal("progression_changed", msg, false)
 	return {"ok": true, "coins": reward, "msg": msg}
@@ -376,6 +390,9 @@ func claim_bp_tier(tier_num: int) -> Dictionary:
 		granted_skin_id = sid
 		granted_weapon_id = wid
 	GameData.write_save()
+	if get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.mark_dirty("bp_claim")
+		CloudSyncManager.flush_sync("menu_claim")
 	var parts: Array[String] = []
 	if skin_txt != "":
 		parts.append(skin_txt)
@@ -533,6 +550,9 @@ func claim_login_reward() -> Dictionary:
 		p["bp_xp"] = int(p.get("bp_xp", 0)) + 250
 		bonus_txt = " + 250 XP Passe"
 	GameData.write_save()
+	if get_node_or_null("/root/CloudSyncManager") != null:
+		CloudSyncManager.mark_dirty("login_claim")
+		CloudSyncManager.flush_sync("menu_claim")
 	var msg := "Login Dia %d resgatado: +%d Moedas%s" % [streak, reward, bonus_txt]
 	emit_signal("progression_changed", msg, false)
 	var res := {"ok": true, "streak": streak, "coins": reward, "msg": msg}
@@ -576,6 +596,9 @@ func claim_playtime_milestone(mid: String) -> Dictionary:
 				granted_skin = sid
 				granted_wep = wid
 			GameData.write_save()
+			if get_node_or_null("/root/CloudSyncManager") != null:
+				CloudSyncManager.mark_dirty("playtime_claim")
+				CloudSyncManager.flush_sync("menu_claim")
 			var msg := "Tempo de Jogo (%s) resgatado: +%d Moedas%s" % [str(m["label"]), coins, extra]
 			emit_signal("progression_changed", msg, false)
 			var res := {"ok": true, "coins": coins, "msg": msg}

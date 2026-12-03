@@ -1612,10 +1612,11 @@ func _process(delta: float) -> void:
 
 func _update_telemetry(dt: float) -> void:
 	var is_online := NetService.is_multiplayer_match() or MarketService.is_logged_in()
-	if is_online and DisplayServer.get_name() != "headless":
+	# Never fire HTTP /api/ping during active match combat; ping uses WS/WebRTC Realtime metrics.
+	if is_online and DisplayServer.get_name() != "headless" and get_tree().paused and MarketService.supabase_anon_key == "":
 		_ping_probe_timer -= dt
 		if _ping_probe_timer <= 0.0:
-			_ping_probe_timer = 3.5
+			_ping_probe_timer = 8.0
 			NetService.measure_ping()
 	if not is_instance_valid(_fps_lbl):
 		return

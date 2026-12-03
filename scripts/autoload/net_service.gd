@@ -38,23 +38,19 @@ func measure_ping() -> void:
 		return
 	if not MarketService.is_logged_in() and not is_multiplayer_match():
 		return
+	# Never hit HTTP /api/ping during active combat when WS/P2P ping or anon key is already available
+	if MarketService.supabase_anon_key != "" and (is_multiplayer_match() or ws_ping_ms > 0 or p2p_ping_ms > 0):
+		return
 	_ping_busy = true
-	var req := HTTPRequest.new()
-	req.timeout = 4.0
-	add_child(req)
 	var t0 := Time.get_ticks_msec()
-	var err := req.request(MarketService.api_base + "/api/ping", [], HTTPClient.METHOD_GET)
-	if err == OK:
-		var res: Array = await req.request_completed
-		if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
-			if ws_ping_ms <= 0 and p2p_ping_ms <= 0:
-				lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
-			var parsed = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
-			if typeof(parsed) == TYPE_DICTIONARY and str(parsed.get("supabase_anon_key", "")) != "":
-				MarketService.supabase_anon_key = str(parsed["supabase_anon_key"])
-				if _ws == null:
-					connect_ws()
-	req.queue_free()
+	var parsed: Dictionary = await MarketService._http_request(HTTPClient.METHOD_GET, "/api/ping", {}, true, 2, 4.0)
+	if not bool(parsed.get("_offline", false)) and bool(parsed.get("ok", false)):
+		if ws_ping_ms <= 0 and p2p_ping_ms <= 0:
+			lobby_ping_ms = clampi(Time.get_ticks_msec() - t0, 1, 999)
+		if str(parsed.get("supabase_anon_key", "")) != "":
+			MarketService.supabase_anon_key = str(parsed["supabase_anon_key"])
+			if _ws == null:
+				connect_ws()
 	_ping_busy = false
 var _ws: WebSocketPeer = null
 var _ws_hello_sent: bool = false
@@ -69,6 +65,10 @@ const CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		disconnect_ws()
 
 func is_in_room() -> bool:
 	return not current_room.is_empty()
@@ -164,15 +164,47 @@ func _join_current_room_topic() -> void:
 	var join_pkt := {
 		"topic": "realtime:room:" + rid,
 		"event": "phx_join",
-		"payload": {"config": {"broadcast": {"self": false, "ack": false}}},
+		"payload": {
+			"config": {
+				"broadcast": {"self": false, "ack": false},
+				"presence": {"key": MarketService.get_username()},
+			}
+		},
 		"ref": _next_phx_ref(),
 	}
 	_ws.send_text(JSON.stringify(join_pkt))
 	_ensure_web_rtc_bridge()
 
+func _track_presence() -> void:
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN or not _ws_is_supabase or _ws_joined_room_id == "":
+		return
+	var pkt := {
+		"topic": "realtime:room:" + _ws_joined_room_id,
+		"event": "presence",
+		"payload": {
+			"type": "presence",
+			"event": "track",
+			"payload": {
+				"username": MarketService.get_username(),
+				"display_name": MarketService.get_display_name(),
+				"ready": is_local_ready(),
+				"in_match": is_multiplayer_match(),
+			},
+		},
+		"ref": _next_phx_ref(),
+	}
+	_ws.send_text(JSON.stringify(pkt))
+
 func disconnect_ws() -> void:
 	_close_web_rtc()
 	if _ws != null:
+		if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _ws_is_supabase and _ws_joined_room_id != "":
+			_ws.send_text(JSON.stringify({
+				"topic": "realtime:room:" + _ws_joined_room_id,
+				"event": "phx_leave",
+				"payload": {},
+				"ref": _next_phx_ref(),
+			}))
 		_ws.close()
 	_ws = null
 	_ws_hello_sent = false
@@ -315,14 +347,15 @@ func _process(delta: float) -> void:
 			if is_in_room() and _ws_joined_room_id != get_room_id():
 				_join_current_room_topic()
 			_phx_hb_timer += delta
-			if _phx_hb_timer >= 5.0:
+			if _phx_hb_timer >= 15.0:
 				_phx_hb_timer = 0.0
 				_send_ws_heartbeat()
-		if is_multiplayer_match() and is_host() and MarketService.server_mode != "local_node":
+		# Keep room alive via Realtime Presence/Broadcast instead of hitting Postgres every 25s
+		if is_multiplayer_match() and is_host() and _ws_joined:
 			_match_hb_timer += delta
-			if _match_hb_timer >= 25.0:
+			if _match_hb_timer >= 30.0:
 				_match_hb_timer = 0.0
-				MarketService._http_request(HTTPClient.METHOD_GET, "/api/rooms/current?room_id=" + get_room_id().uri_encode(), {}, false)
+				_track_presence()
 		while _ws.get_available_packet_count() > 0:
 			var pkt := _ws.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(pkt)
@@ -332,6 +365,7 @@ func _process(delta: float) -> void:
 					if ev == "phx_reply":
 						if str(parsed.get("topic", "")).begins_with("realtime:room:"):
 							_ws_joined = true
+							_track_presence()
 							if OS.has_feature("web") and not is_host():
 								_send_ws_relay({"op": "rtc_hello", "user": MarketService.get_username()})
 						if _hb_pending_ref != "" and str(parsed.get("ref", "")) == _hb_pending_ref:
@@ -339,6 +373,15 @@ func _process(delta: float) -> void:
 							if not p2p_active or p2p_ping_ms <= 0:
 								lobby_ping_ms = ws_ping_ms
 							_hb_pending_ref = ""
+					elif ev == "presence_diff":
+						var pd: Variant = parsed.get("payload", {})
+						if typeof(pd) == TYPE_DICTIONARY:
+							for ju in (pd.get("joins", {}) as Dictionary).keys():
+								if str(ju) != "" and str(ju) != MarketService.get_username():
+									emit_signal("lobby_member_event", "joined", str(ju))
+							for lu in (pd.get("leaves", {}) as Dictionary).keys():
+								if str(lu) != "" and str(lu) != MarketService.get_username():
+									emit_signal("lobby_member_event", "left", str(lu))
 					elif ev == "broadcast":
 						var p1 = parsed.get("payload", {})
 						if typeof(p1) == TYPE_DICTIONARY and typeof(p1.get("payload", null)) == TYPE_DICTIONARY:
@@ -467,6 +510,11 @@ func _handle_ws_msg(msg: Dictionary) -> void:
 			emit_signal("player_damage_received", str(msg.get("target", "")), float(msg.get("dmg", 0.0)), fp)
 		"powerup":
 			emit_signal("powerup_received", str(msg.get("pid", "")), sender)
+		"lobby_sync":
+			var rdata: Variant = msg.get("room", {})
+			if typeof(rdata) == TYPE_DICTIONARY and not (rdata as Dictionary).is_empty():
+				current_room = (rdata as Dictionary).duplicate(true)
+				emit_signal("room_changed", current_room)
 
 func _can_probe_http() -> bool:
 	return not MarketService.auth_token.begins_with("loc_")
@@ -644,18 +692,24 @@ func join_room(room_id: String = "", code: String = "") -> Dictionary:
 func set_ready(ready_on: bool) -> Dictionary:
 	if not is_in_room():
 		return {"ok": false, "error": "Você não está em uma sala."}
-	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/ready", {"room_id": get_room_id(), "ready": ready_on}, _can_probe_http())
-	if not bool(resp.get("_offline", false)):
-		if bool(resp.get("ok", false)):
-			current_room = resp.get("room", current_room)
-			emit_signal("room_changed", current_room)
-		return resp
 	var me := MarketService.get_username()
 	for p in current_room.get("players", []):
 		if str(p.get("username", "")) == me:
 			p["ready"] = ready_on
 			break
 	current_room["updated_at"] = Time.get_unix_time_from_system()
+	# Prefer Realtime Broadcast + Presence for ready state instead of Postgres writes when WS is active
+	if _ws_joined and MarketService.server_mode != "local_node":
+		_track_presence()
+		send_ws({"op": "lobby_sync", "user": me, "room": current_room})
+		emit_signal("room_changed", current_room)
+		return {"ok": true, "room": current_room}
+	var resp: Dictionary = await MarketService._http_request(HTTPClient.METHOD_POST, "/api/rooms/ready", {"room_id": get_room_id(), "ready": ready_on}, _can_probe_http())
+	if not bool(resp.get("_offline", false)):
+		if bool(resp.get("ok", false)):
+			current_room = resp.get("room", current_room)
+			emit_signal("room_changed", current_room)
+		return resp
 	emit_signal("room_changed", current_room)
 	return {"ok": true, "room": current_room}
 
@@ -673,6 +727,8 @@ func update_room(map_id: String = "", priv_state: int = -1) -> Dictionary:
 	if not bool(resp.get("_offline", false)):
 		if bool(resp.get("ok", false)):
 			current_room = resp.get("room", current_room)
+			if _ws_joined:
+				send_ws({"op": "lobby_sync", "user": MarketService.get_username(), "room": current_room})
 			emit_signal("room_changed", current_room)
 		return resp
 	if map_id != "" and GameData.MAPS.has(map_id):

@@ -262,17 +262,19 @@ func _ready() -> void:
 			ProgressionUI.tick_live_labels(_prog_live_refs)
 		if rooms_overlay.visible and not _room_poll_busy:
 			_room_poll_tick += 1
-			if NetService.is_in_room() and _room_poll_tick >= 1:
-				_room_poll_tick = 0
-				_room_poll_busy = true
-				await NetService.poll_current_room()
-				_room_poll_busy = false
-				if rooms_overlay.visible:
-					var cur_sig := JSON.stringify(NetService.current_room)
-					if cur_sig != _last_lobby_sig:
-						_last_lobby_sig = cur_sig
-						_render_rooms()
-			elif not NetService.is_in_room() and _room_poll_tick >= 5:
+			if NetService.is_in_room():
+				var room_poll_interval := 15 if NetService._ws_joined else 6
+				if _room_poll_tick >= room_poll_interval:
+					_room_poll_tick = 0
+					_room_poll_busy = true
+					await NetService.poll_current_room()
+					_room_poll_busy = false
+					if rooms_overlay.visible:
+						var cur_sig := JSON.stringify(NetService.current_room)
+						if cur_sig != _last_lobby_sig:
+							_last_lobby_sig = cur_sig
+							_render_rooms()
+			elif not NetService.is_in_room() and _room_poll_tick >= 7:
 				_room_poll_tick = 0
 				_room_poll_busy = true
 				await NetService.fetch_rooms()
@@ -287,6 +289,13 @@ func _ready() -> void:
 	ProgressionService.tick_1s.connect(_tick_cb_ref)
 	NetService.match_start_requested.connect(_on_net_match_start_requested)
 	NetService.lobby_member_event.connect(_on_lobby_member_event)
+	NetService.room_changed.connect(func(_r: Dictionary):
+		if rooms_overlay.visible:
+			var cur_sig := JSON.stringify(NetService.current_room)
+			if cur_sig != _last_lobby_sig:
+				_last_lobby_sig = cur_sig
+				_render_rooms()
+	)
 	_init_aaa_main_menu()
 	_select_map(GameData.selected_map_id)
 	_map_select_silent = false
@@ -2249,7 +2258,7 @@ func _on_market_refresh() -> void:
 	AudioSynth.play_ui_tab()
 	_market_state["notice"] = "Mercado P2P sincronizado com o servidor."
 	_market_state["notice_err"] = false
-	await MarketService.fetch_listings(true)
+	await MarketService.fetch_listings(true, true)
 	if not market_overlay.visible:
 		return
 	_render_market()
@@ -2272,7 +2281,7 @@ func _on_market_buy(listing_id: String) -> void:
 	_market_state["inspect_item"] = {}
 	if bool(res.get("ok", false)):
 		AudioSynth.play_purchase(true)
-		var b: Dictionary = res.get("bought", {})
+		var b: Dictionary = res.get("bought", res.get("listing", {}))
 		var b_wid := str(b.get("weapon_id", "rifle"))
 		var b_sid := str(b.get("skin_id", ""))
 		var w_name := str(GameData.WEAPONS.get(b_wid, {}).get("name", b_wid)).to_upper()

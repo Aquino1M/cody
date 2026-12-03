@@ -11,6 +11,13 @@ const CORS = {
 const FEE_RATE = 0.05;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+const USER_PUBLIC_COLS = "username,display_name,coins,sales_count,sales_volume,purchases_count,purchases_volume,best_round";
+const LISTING_PUBLIC_COLS = "id,item_uid,seller,seller_display,weapon_id,skin_id,serial,float_val,quality,qcode,price,status,created_at";
+const TX_PUBLIC_COLS = "id,listing_id,buyer,seller,weapon_id,skin_id,serial,float_val,price,fee,net,created_at";
+const ROOM_PUBLIC_COLS = "id,code,name,map_id,is_private,max_players,host,host_display,players,status,updated_at";
+const LB_PUBLIC_COLS = "username,display_name,map_id,round,kills,headshots,score,duration_sec,mutator,verified,created_at";
+let lastRoomPruneMs = 0;
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -80,11 +87,12 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get("authorization") ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-  async function requireUser(): Promise<Record<string, unknown> | null> {
+  async function requireUser(includeSave = false): Promise<Record<string, unknown> | null> {
     if (!token) return null;
     const { data: sess } = await sb.from("cz_sessions").select("username").eq("token", token).maybeSingle();
     if (!sess) return null;
-    const { data: usr } = await sb.from("cz_users").select("*").eq("username", sess.username).maybeSingle();
+    const cols = includeSave ? `${USER_PUBLIC_COLS},save_json` : USER_PUBLIC_COLS;
+    const { data: usr } = await sb.from("cz_users").select(cols).eq("username", sess.username).maybeSingle();
     return usr ?? null;
   }
 
@@ -131,7 +139,7 @@ Deno.serve(async (req: Request) => {
   if (path === "/api/auth/login" && req.method === "POST") {
     const rawUser = String(body.username ?? "").trim().toLowerCase();
     const password = String(body.password ?? "");
-    const { data: usr } = await sb.from("cz_users").select("*").eq("username", rawUser).maybeSingle();
+    const { data: usr } = await sb.from("cz_users").select(`${USER_PUBLIC_COLS},pass_hash`).eq("username", rawUser).maybeSingle();
     const passHash = await sha256Hex(`cody_zombies_salt:${rawUser}:${password}`);
     if (!usr || usr.pass_hash !== passHash) {
       return json({ ok: false, error: "Usuário ou senha inválidos." }, 401);
@@ -142,7 +150,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (path === "/api/auth/me") {
-    const usr = await requireUser();
+    const usr = await requireUser(true);
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
     return json({ ok: true, user: publicUser(usr), save_json: usr.save_json ?? {}, supabase_anon_key: anonKey });
   }
@@ -156,10 +164,21 @@ Deno.serve(async (req: Request) => {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
     const coins = Math.max(0, Math.floor(Number(body.coins ?? usr.coins ?? 0)));
-    const patch: Record<string, unknown> = { coins, updated_at: new Date().toISOString() };
-    if (body.save_json && typeof body.save_json === "object") patch.save_json = body.save_json;
-    if (typeof body.best_round === "number") patch.best_round = Math.max(Number(usr.best_round ?? 0), body.best_round);
-    const { data: updated } = await sb.from("cz_users").update(patch).eq("username", usr.username).select("*").single();
+    const bestRound = typeof body.best_round === "number" ? Math.max(Number(usr.best_round ?? 0), body.best_round) : Number(usr.best_round ?? 0);
+    const saveJson = (body.save_json && typeof body.save_json === "object") ? body.save_json : null;
+    // Prefer 1 atomic RPC call; fall back to direct update if RPC is not yet deployed
+    const { data: rpcUser, error: rpcErr } = await sb.rpc("cz_sync_round_summary", {
+      p_username: usr.username,
+      p_coins: coins,
+      p_best_round: bestRound,
+      p_save_json: saveJson,
+    });
+    if (!rpcErr && rpcUser) {
+      return json({ ok: true, user: publicUser(rpcUser as Record<string, unknown>) });
+    }
+    const patch: Record<string, unknown> = { coins, best_round: bestRound, updated_at: new Date().toISOString() };
+    if (saveJson) patch.save_json = saveJson;
+    const { data: updated } = await sb.from("cz_users").update(patch).eq("username", usr.username).select(USER_PUBLIC_COLS).single();
     return json({ ok: true, user: publicUser(updated ?? usr) });
   }
 
@@ -167,18 +186,27 @@ Deno.serve(async (req: Request) => {
   if (path === "/api/market/listings") {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
-    const { data: listings } = await sb.from("cz_listings").select("*").eq("status", "active").order("created_at", { ascending: false }).limit(120);
+    const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit") ?? 24)));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0));
+    const { data: listings } = await sb
+      .from("cz_listings")
+      .select(LISTING_PUBLIC_COLS)
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
     return json({ ok: true, listings: listings ?? [], user: publicUser(usr) });
   }
 
   if (path === "/api/profile") {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
-    const targetName = (url.searchParams.get("username") ?? String(usr.username)).trim().toLowerCase();
-    const { data: target } = await sb.from("cz_users").select("*").eq("username", targetName).maybeSingle();
+    const rawParam = url.searchParams.get("username") ?? url.searchParams.get("user") ?? String(usr.username);
+    const targetName = rawParam.trim().toLowerCase();
+    const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit") ?? 24)));
+    const { data: target } = await sb.from("cz_users").select(USER_PUBLIC_COLS).eq("username", targetName).maybeSingle();
     if (!target) return json({ ok: false, error: "Perfil não encontrado." }, 404);
-    const { data: myListings } = await sb.from("cz_listings").select("*").eq("seller", targetName).eq("status", "active").order("created_at", { ascending: false });
-    const { data: txs } = await sb.from("cz_transactions").select("*").or(`buyer.eq.${targetName},seller.eq.${targetName}`).order("created_at", { ascending: false }).limit(40);
+    const { data: myListings } = await sb.from("cz_listings").select(LISTING_PUBLIC_COLS).eq("seller", targetName).eq("status", "active").order("created_at", { ascending: false }).limit(limit);
+    const { data: txs } = await sb.from("cz_transactions").select(TX_PUBLIC_COLS).or(`buyer.eq.${targetName},seller.eq.${targetName}`).order("created_at", { ascending: false }).limit(limit);
     return json({ ok: true, profile: publicUser(target), listings: myListings ?? [], transactions: txs ?? [], user: publicUser(usr) });
   }
 
@@ -223,33 +251,46 @@ Deno.serve(async (req: Request) => {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
     const lid = String(body.listing_id ?? "");
-    const { data: cancelled } = await sb.from("cz_listings").update({ status: "cancelled" }).eq("id", lid).eq("seller", usr.username).eq("status", "active").select("*").maybeSingle();
+    const { data: cancelled } = await sb.from("cz_listings").update({ status: "cancelled" }).eq("id", lid).eq("seller", usr.username).eq("status", "active").select(LISTING_PUBLIC_COLS).maybeSingle();
     if (!cancelled) return json({ ok: false, error: "Anúncio não encontrado." }, 404);
-    return json({ ok: true, listing: cancelled, user: publicUser(usr) });
+    return json({ ok: true, listing: cancelled, returned: cancelled, user: publicUser(usr) });
   }
 
   if (path === "/api/market/buy" && req.method === "POST") {
     const buyer = await requireUser();
     if (!buyer) return json({ ok: false, error: "Não autenticado." }, 401);
     const lid = String(body.listing_id ?? "");
-    const { data: lst } = await sb.from("cz_listings").select("*").eq("id", lid).eq("status", "active").maybeSingle();
+    const clientCoins = typeof body.client_coins === "number" ? Math.max(0, Math.floor(body.client_coins)) : null;
+    // Try 1 atomic Postgres RPC first (replaces 7 sequential round-trips)
+    const { data: rpcRes, error: rpcErr } = await sb.rpc("cz_buy_listing", {
+      p_listing_id: lid,
+      p_buyer: buyer.username,
+      p_client_coins: clientCoins,
+    });
+    if (!rpcErr && rpcRes && typeof rpcRes === "object") {
+      const r = rpcRes as Record<string, unknown>;
+      if (!r.ok) return json({ ok: false, error: String(r.error ?? "Falha na compra.") }, Number(r.status ?? 400));
+      return json({ ok: true, listing: r.listing, bought: r.listing, user: r.user });
+    }
+    const { data: lst } = await sb.from("cz_listings").select(LISTING_PUBLIC_COLS).eq("id", lid).eq("status", "active").maybeSingle();
     if (!lst) return json({ ok: false, error: "Anúncio indisponível." }, 404);
     if (lst.seller === buyer.username) return json({ ok: false, error: "Você não pode comprar o próprio item." }, 400);
     const price = Number(lst.price);
-    if (Number(buyer.coins) < price) return json({ ok: false, error: "Moedas insuficientes." }, 400);
+    const buyerCoins = clientCoins !== null ? clientCoins : Number(buyer.coins);
+    if (buyerCoins < price) return json({ ok: false, error: "Moedas insuficientes." }, 400);
 
     const fee = price >= 20 ? Math.floor(price * FEE_RATE) : 0;
     const net = Math.max(1, price - fee);
-    const { data: locked } = await sb.from("cz_listings").update({ status: "sold", buyer: buyer.username, sold_at: new Date().toISOString() }).eq("id", lid).eq("status", "active").select("*").maybeSingle();
+    const { data: locked } = await sb.from("cz_listings").update({ status: "sold", buyer: buyer.username, sold_at: new Date().toISOString() }).eq("id", lid).eq("status", "active").select(LISTING_PUBLIC_COLS).maybeSingle();
     if (!locked) return json({ ok: false, error: "Item já vendido." }, 409);
 
     const { data: buyerUpd } = await sb.from("cz_users").update({
-      coins: Number(buyer.coins) - price,
+      coins: buyerCoins - price,
       purchases_count: Number(buyer.purchases_count) + 1,
       purchases_volume: Number(buyer.purchases_volume) + price,
-    }).eq("username", buyer.username).select("*").single();
+    }).eq("username", buyer.username).select(USER_PUBLIC_COLS).single();
 
-    const { data: seller } = await sb.from("cz_users").select("*").eq("username", lst.seller).maybeSingle();
+    const { data: seller } = await sb.from("cz_users").select("username,coins,sales_count,sales_volume").eq("username", lst.seller).maybeSingle();
     if (seller) {
       await sb.from("cz_users").update({
         coins: Number(seller.coins) + net,
@@ -269,13 +310,14 @@ Deno.serve(async (req: Request) => {
       fee,
       net,
     });
-    return json({ ok: true, listing: locked, user: publicUser(buyerUpd ?? buyer) });
+    return json({ ok: true, listing: locked, bought: locked, user: publicUser(buyerUpd ?? buyer) });
   }
 
   // ---------------- SDK Leaderboard ----------------
   if (path === "/api/sdk/leaderboard") {
     const mapId = url.searchParams.get("map_id") ?? "";
-    let q = sb.from("cz_leaderboard").select("*").order("round", { ascending: false }).order("score", { ascending: false }).limit(50);
+    const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit") ?? 30)));
+    let q = sb.from("cz_leaderboard").select(LB_PUBLIC_COLS).order("round", { ascending: false }).order("score", { ascending: false }).limit(limit);
     if (mapId) q = q.eq("map_id", mapId);
     const { data: rows } = await q;
     return json({ ok: true, entries: rows ?? [] });
@@ -306,16 +348,20 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, valid: true });
   }
 
-  // ---------------- Multiplayer Rooms (Backed by Supabase Postgres + Realtime Broadcast) ----------------
-  const nowSec = Date.now() / 1000;
-  // Prune stale rooms: playing rooms without heartbeat > 65s, waiting rooms idle > 180s
-  await sb.from("cz_rooms").delete().eq("status", "playing").lt("updated_at", nowSec - 65);
-  await sb.from("cz_rooms").delete().eq("status", "waiting").lt("updated_at", nowSec - 180);
+  // ---------------- Multiplayer Rooms (Backed by Supabase Postgres + Realtime Broadcast/Presence) ----------------
+  const nowMs = Date.now();
+  const nowSec = nowMs / 1000;
+  // Prune stale rooms at most once every 120s instead of executing 2 DELETEs on every GET
+  if ((path === "/api/rooms/list" || path === "/api/rooms/create") && (nowMs - lastRoomPruneMs) > 120_000) {
+    lastRoomPruneMs = nowMs;
+    await sb.from("cz_rooms").delete().lt("updated_at", nowSec - 900);
+  }
 
   if (path === "/api/rooms/list") {
     const usr = await requireUser();
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
-    const { data: rooms } = await sb.from("cz_rooms").select("*").eq("is_private", false).order("updated_at", { ascending: false }).limit(40);
+    const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit") ?? 24)));
+    const { data: rooms } = await sb.from("cz_rooms").select(ROOM_PUBLIC_COLS).eq("is_private", false).order("updated_at", { ascending: false }).limit(limit);
     return json({ ok: true, rooms: rooms ?? [], realtime: true });
   }
 
@@ -324,7 +370,7 @@ Deno.serve(async (req: Request) => {
     if (!usr) return json({ ok: false, error: "Não autenticado." }, 401);
     const rid = url.searchParams.get("room_id") ?? "";
     if (!rid) return json({ ok: true, room: {} });
-    const { data: room } = await sb.from("cz_rooms").select("*").eq("id", rid).maybeSingle();
+    const { data: room } = await sb.from("cz_rooms").select(ROOM_PUBLIC_COLS).eq("id", rid).maybeSingle();
     if (room && room.host === usr.username) {
       await sb.from("cz_rooms").update({ updated_at: nowSec }).eq("id", rid);
     }

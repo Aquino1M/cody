@@ -14,6 +14,13 @@ static func calc_fee_breakdown(price: int) -> Dictionary:
 
 signal auth_changed(logged_in: bool)
 signal market_updated(status_msg: String)
+signal _http_job_done(job_id: int)
+
+const HTTP_POOL_SIZE := 4
+const HTTP_TIMEOUT_SEC := 8.0
+const LISTINGS_CACHE_TTL_MS := 18000
+const PROFILE_CACHE_TTL_MS := 20000
+const ACTION_DEBOUNCE_MS := 450
 
 var api_base: String = DEFAULT_API_BASE
 var supabase_anon_key: String = ""
@@ -26,14 +33,27 @@ var cached_transactions: Array[Dictionary] = []
 var cached_my_listings: Array[Dictionary] = []
 
 var _http_busy: bool = false
+var _last_action_msec: int = 0
+var _last_action_key: String = ""
 var _last_server_coins: int = -1
 var allow_headless_http: bool = false
+
+var _http_pool: Array[HTTPRequest] = []
+var _http_slot_busy: Array[bool] = []
+var _http_queue: Array[Dictionary] = []
+var _http_results: Dictionary = {}
+var _next_job_id: int = 1
+
+var _listings_cached_at_ms: int = 0
+var _profile_cached_at_ms: int = 0
+var _profile_cached_user: String = ""
 
 func is_supabase_backend() -> bool:
 	return api_base.contains(".supabase.co")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_http_pool()
 	var env_key := OS.get_environment("SUPABASE_ANON_KEY")
 	if env_key != "":
 		supabase_anon_key = env_key
@@ -64,7 +84,100 @@ func _headers_with_auth() -> PackedStringArray:
 		h.append("Authorization: Bearer " + auth_token)
 	return h
 
-func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe: bool = false) -> Dictionary:
+func _ensure_http_pool() -> void:
+	if not _http_pool.is_empty():
+		return
+	for i in HTTP_POOL_SIZE:
+		var req := HTTPRequest.new()
+		req.name = "PoolReq_%d" % i
+		req.timeout = HTTP_TIMEOUT_SEC
+		add_child(req)
+		_http_pool.append(req)
+		_http_slot_busy.append(false)
+
+func invalidate_market_cache() -> void:
+	_listings_cached_at_ms = 0
+	_profile_cached_at_ms = 0
+	_profile_cached_user = ""
+
+func _is_action_debounced(action_key: String = "") -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	var now := Time.get_ticks_msec()
+	if action_key != "" and action_key == _last_action_key and (now - _last_action_msec) < ACTION_DEBOUNCE_MS:
+		return true
+	_last_action_key = action_key
+	_last_action_msec = now
+	return false
+
+func _acquire_pool_slot() -> int:
+	_ensure_http_pool()
+	for i in _http_pool.size():
+		if not _http_slot_busy[i]:
+			return i
+	return -1
+
+func _pump_http_queue() -> void:
+	while not _http_queue.is_empty():
+		var slot := _acquire_pool_slot()
+		if slot < 0:
+			return
+		var job: Dictionary = _http_queue.pop_front()
+		_run_pooled_job(slot, job)
+
+func _run_pooled_job(slot: int, job: Dictionary) -> void:
+	_http_slot_busy[slot] = true
+	var req := _http_pool[slot]
+	req.timeout = float(job.get("timeout", HTTP_TIMEOUT_SEC))
+	var url := str(job["url"])
+	var method := int(job["method"])
+	var payload := str(job["payload"])
+	var job_id := int(job["id"])
+	var out: Dictionary = {"_offline": true}
+
+	for attempt in 2:
+		var t0_ms := Time.get_ticks_msec()
+		var err := req.request(url, _headers_with_auth(), method, payload)
+		if err != OK:
+			out = {"_offline": true}
+			break
+		var result: Array = await req.request_completed
+		if int(result[0]) == HTTPRequest.RESULT_TIMEOUT and (Time.get_ticks_msec() - t0_ms) < 1200 and attempt == 0:
+			await get_tree().process_frame
+			continue
+		var req_res := int(result[0])
+		var code := int(result[1])
+		var raw_body: PackedByteArray = result[3]
+		if req_res != HTTPRequest.RESULT_SUCCESS or code == 0:
+			out = {"_offline": true}
+			break
+		if code == 401 and auth_token != "":
+			logout()
+			out = {"ok": false, "error": "Sessão expirada. Entre novamente."}
+			break
+		server_mode = "online_http"
+		var text := raw_body.get_string_from_utf8()
+		var parsed = JSON.parse_string(text)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			if code == 404 and str(parsed.get("code", "")) == "NOT_FOUND":
+				out = {"_offline": true}
+				break
+			var srv_anon := str(parsed.get("supabase_anon_key", ""))
+			if srv_anon != "" and supabase_anon_key != srv_anon:
+				supabase_anon_key = srv_anon
+				GameData.save_data["supabase_anon_key"] = srv_anon
+				GameData._save_dirty = true
+			out = parsed
+		else:
+			out = {"ok": false, "error": "Resposta inválida (%d)" % code}
+		break
+
+	_http_slot_busy[slot] = false
+	_http_results[job_id] = out
+	emit_signal("_http_job_done", job_id)
+	_pump_http_queue()
+
+func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe: bool = false, priority: int = 1, timeout_sec: float = HTTP_TIMEOUT_SEC) -> Dictionary:
 	# Skip external HTTP wait during headless verify or once offline local_node is confirmed
 	if DisplayServer.get_name() == "headless" and not allow_headless_http:
 		return {"_offline": true}
@@ -72,45 +185,33 @@ func _http_request(method: int, path: String, body: Dictionary = {}, allow_probe
 		return {"_offline": true}
 	var url := api_base + path
 	var payload := JSON.stringify(body) if not body.is_empty() or method == HTTPClient.METHOD_POST else ""
-	var result: Array = []
-	for attempt in 2:
-		var req := HTTPRequest.new()
-		req.timeout = 5.0
-		add_child(req)
-		var t0_ms := Time.get_ticks_msec()
-		var err := req.request(url, _headers_with_auth(), method, payload)
-		if err != OK:
-			req.queue_free()
-			return {"_offline": true}
-		result = await req.request_completed
-		req.queue_free()
-		# Ignore false single-frame delta timeout caused by a prior synchronous scene load spike
-		if int(result[0]) == HTTPRequest.RESULT_TIMEOUT and (Time.get_ticks_msec() - t0_ms) < 1200 and attempt == 0:
-			await get_tree().process_frame
-			continue
-		break
-	var req_res := int(result[0])
-	var code := int(result[1])
-	var raw_body: PackedByteArray = result[3]
-	if req_res != HTTPRequest.RESULT_SUCCESS or code == 0:
-		return {"_offline": true}
-	if code == 401 and auth_token != "":
-		logout()
-		return {"ok": false, "error": "Sessão expirada. Entre novamente."}
-	server_mode = "online_http"
-	var text := raw_body.get_string_from_utf8()
-	var parsed = JSON.parse_string(text)
-	if typeof(parsed) == TYPE_DICTIONARY:
-		if code == 404 and str(parsed.get("code", "")) == "NOT_FOUND":
-			# Gracefully fall back to local account store until cody-api is deployed on Supabase
-			return {"_offline": true}
-		var srv_anon := str(parsed.get("supabase_anon_key", ""))
-		if srv_anon != "" and supabase_anon_key != srv_anon:
-			supabase_anon_key = srv_anon
-			GameData.save_data["supabase_anon_key"] = srv_anon
-			GameData._save_dirty = true
-		return parsed
-	return {"ok": false, "error": "Resposta inválida (%d)" % code}
+	var job_id := _next_job_id
+	_next_job_id += 1
+	var job := {
+		"id": job_id,
+		"url": url,
+		"method": method,
+		"payload": payload,
+		"priority": priority,
+		"timeout": timeout_sec,
+	}
+	# Insert sorted by priority (0 = highest, 2 = background)
+	var inserted := false
+	for idx in _http_queue.size():
+		if int(_http_queue[idx]["priority"]) > priority:
+			_http_queue.insert(idx, job)
+			inserted = true
+			break
+	if not inserted:
+		_http_queue.append(job)
+	_pump_http_queue()
+	while not _http_results.has(job_id):
+		var done_id: int = await _http_job_done
+		if done_id == job_id:
+			break
+	var res: Dictionary = _http_results.get(job_id, {"_offline": true})
+	_http_results.erase(job_id)
+	return res
 
 # ---------------- Local Fallback DB (exact parity with market_server.py) ----------------
 func _normalize_db_wear(db: Dictionary) -> bool:
@@ -280,6 +381,7 @@ func logout() -> void:
 	cached_profile.clear()
 	cached_transactions.clear()
 	cached_my_listings.clear()
+	invalidate_market_cache()
 	GameData.save_data["account"] = {"token": "", "user": {}}
 	GameData.write_save()
 	emit_signal("auth_changed", false)
@@ -288,6 +390,7 @@ func sync_wallet_to_server() -> void:
 	if not is_logged_in():
 		return
 	var coins := int(GameData.save_data["coins"])
+	var p: Dictionary = GameData.save_data.get("progression", {})
 	var sync_payload := {
 		"coins": coins,
 		"best_round": int(GameData.save_data.get("best_round", 0)),
@@ -296,9 +399,17 @@ func sync_wallet_to_server() -> void:
 			"xp": int(GameData.save_data.get("xp", 0)),
 			"equipped_weapon": str(GameData.save_data.get("equipped_weapon", "ak47")),
 			"best_round": int(GameData.save_data.get("best_round", 0)),
+			"bp_xp": int(p.get("bp_xp", 0)),
+			"bp_claimed": p.get("bp_claimed", []),
 		},
 	}
-	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/wallet/sync", sync_payload)
+	await sync_wallet_batch(sync_payload)
+
+func sync_wallet_batch(sync_payload: Dictionary) -> Dictionary:
+	if not is_logged_in():
+		return {"ok": false}
+	var coins := int(sync_payload.get("coins", GameData.save_data.get("coins", 0)))
+	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/wallet/sync", sync_payload, false, 0)
 	if resp.has("_offline"):
 		server_mode = "local_node"
 		var db := _load_local_db()
@@ -311,11 +422,15 @@ func sync_wallet_to_server() -> void:
 	elif bool(resp.get("ok", false)) and resp.has("user"):
 		current_user = (resp["user"] as Dictionary).duplicate(true)
 		_last_server_coins = int(current_user.get("coins", coins))
+	return resp
 
-func fetch_listings(allow_probe: bool = false) -> Dictionary:
+func fetch_listings(allow_probe: bool = false, force_refresh: bool = false) -> Dictionary:
 	if not is_logged_in():
 		return {"ok": false, "error": "Login necessário."}
-	var resp := await _http_request(HTTPClient.METHOD_GET, "/api/market/listings", {}, allow_probe)
+	var now_ms := Time.get_ticks_msec()
+	if not force_refresh and not allow_probe and _listings_cached_at_ms > 0 and (now_ms - _listings_cached_at_ms) < LISTINGS_CACHE_TTL_MS and not cached_listings.is_empty():
+		return {"ok": true, "listings": cached_listings, "user": current_user, "_cached": true}
+	var resp := await _http_request(HTTPClient.METHOD_GET, "/api/market/listings?limit=24", {}, allow_probe, 2)
 	if resp.has("_offline"):
 		server_mode = "local_node"
 		var db := _load_local_db()
@@ -325,12 +440,13 @@ func fetch_listings(allow_probe: bool = false) -> Dictionary:
 		for it in resp["listings"]:
 			if it is Dictionary:
 				cached_listings.append(it)
+		_listings_cached_at_ms = Time.get_ticks_msec()
 		if resp.has("user"):
 			await _apply_server_wallet(resp["user"] as Dictionary)
 	return resp
 
 func sell_inventory_item(item_uid: String, price: int) -> Dictionary:
-	if _http_busy:
+	if _http_busy or _is_action_debounced("sell:" + item_uid):
 		return {"ok": false, "error": "Operação em andamento, aguarde."}
 	if not is_logged_in():
 		return {"ok": false, "error": "Faça login para vender itens."}
@@ -368,13 +484,14 @@ func sell_inventory_item(item_uid: String, price: int) -> Dictionary:
 		resp = {"ok": true, "listing": listing, "user": db["users"].get(get_username(), current_user)}
 
 	if bool(resp.get("ok", false)):
+		invalidate_market_cache()
 		GameData.remove_inventory_item(item_uid)
 		emit_signal("market_updated", "Anúncio publicado por %d moedas!" % price)
 	_http_busy = false
 	return resp
 
 func update_listing_price(listing_id: String, new_price: int) -> Dictionary:
-	if _http_busy:
+	if _http_busy or _is_action_debounced("price:" + listing_id):
 		return {"ok": false, "error": "Operação em andamento, aguarde."}
 	if not is_logged_in():
 		return {"ok": false, "error": "Login necessário."}
@@ -397,18 +514,18 @@ func update_listing_price(listing_id: String, new_price: int) -> Dictionary:
 		_save_local_db(db)
 		resp = {"ok": true, "listing": updated, "user": db["users"].get(get_username(), current_user)}
 	if bool(resp.get("ok", false)):
+		invalidate_market_cache()
 		emit_signal("market_updated", "Preço atualizado para %d moedas." % new_price)
 	_http_busy = false
 	return resp
 
 func buy_listing(listing_id: String) -> Dictionary:
-	if _http_busy:
+	if _http_busy or _is_action_debounced("buy:" + listing_id):
 		return {"ok": false, "error": "Operação em andamento, aguarde."}
 	if not is_logged_in():
 		return {"ok": false, "error": "Faça login para comprar itens."}
 	_http_busy = true
-	await sync_wallet_to_server()
-	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/market/buy", {"listing_id": listing_id})
+	var resp := await _http_request(HTTPClient.METHOD_POST, "/api/market/buy", {"listing_id": listing_id, "client_coins": int(GameData.save_data.get("coins", 0))}, false, 0)
 	if resp.has("_offline"):
 		server_mode = "local_node"
 		var db := _load_local_db()
@@ -434,6 +551,7 @@ func buy_listing(listing_id: String) -> Dictionary:
 				"purchases_count": 0, "purchases_volume": 0,
 			}
 		var buyer_u: Dictionary = db["users"][uname]
+		buyer_u["coins"] = int(GameData.save_data.get("coins", buyer_u.get("coins", 0)))
 		if int(buyer_u["coins"]) < price:
 			_http_busy = false
 			return {"ok": false, "error": "Moedas insuficientes (precisa de %d moedas)." % price}
@@ -468,7 +586,8 @@ func buy_listing(listing_id: String) -> Dictionary:
 		resp = {"ok": true, "bought": item, "tx": tx, "user": buyer_u}
 
 	if bool(resp.get("ok", false)):
-		var b: Dictionary = resp["bought"]
+		invalidate_market_cache()
+		var b: Dictionary = resp.get("bought", resp.get("listing", {}))
 		var sid := str(b.get("skin_id", "standard"))
 		GameData.add_inventory_item(sid, str(b.get("weapon_id", "rifle")), int(b.get("serial", 0)), float(b.get("float_val", 0.15)))
 		current_user = (resp["user"] as Dictionary).duplicate(true)
@@ -481,7 +600,7 @@ func buy_listing(listing_id: String) -> Dictionary:
 	return resp
 
 func cancel_listing(listing_id: String) -> Dictionary:
-	if _http_busy:
+	if _http_busy or _is_action_debounced("cancel:" + listing_id):
 		return {"ok": false, "error": "Operação em andamento, aguarde."}
 	if not is_logged_in():
 		return {"ok": false, "error": "Login necessário."}
@@ -504,19 +623,23 @@ func cancel_listing(listing_id: String) -> Dictionary:
 		resp = {"ok": true, "returned": removed, "user": db["users"].get(get_username(), current_user)}
 
 	if bool(resp.get("ok", false)):
-		var ret: Dictionary = resp["returned"]
+		invalidate_market_cache()
+		var ret: Dictionary = resp.get("returned", resp.get("listing", {}))
 		GameData.add_inventory_item(str(ret.get("skin_id", "standard")), str(ret.get("weapon_id", "rifle")), int(ret.get("serial", 0)), float(ret.get("float_val", 0.15)))
 		emit_signal("market_updated", "Anúncio cancelado e devolvido ao inventário.")
 	_http_busy = false
 	return resp
 
-func fetch_profile(query_user: String = "") -> Dictionary:
+func fetch_profile(query_user: String = "", force_refresh: bool = false) -> Dictionary:
 	if not is_logged_in():
 		return {"ok": false, "error": "Login necessário."}
 	var target := query_user.strip_edges().to_lower()
 	if target == "":
 		target = get_username()
-	var resp := await _http_request(HTTPClient.METHOD_GET, "/api/profile?user=" + target.uri_encode())
+	var now_ms := Time.get_ticks_msec()
+	if not force_refresh and _profile_cached_user == target and _profile_cached_at_ms > 0 and (now_ms - _profile_cached_at_ms) < PROFILE_CACHE_TTL_MS and not cached_profile.is_empty():
+		return {"ok": true, "profile": cached_profile, "transactions": cached_transactions, "listings": cached_my_listings, "_cached": true}
+	var resp := await _http_request(HTTPClient.METHOD_GET, "/api/profile?username=" + target.uri_encode() + "&limit=24", {}, false, 2)
 	if resp.has("_offline"):
 		server_mode = "local_node"
 		var db := _load_local_db()
@@ -550,4 +673,6 @@ func fetch_profile(query_user: String = "") -> Dictionary:
 		cached_my_listings.clear()
 		for l in resp["listings"]:
 			cached_my_listings.append(l)
+		_profile_cached_user = target
+		_profile_cached_at_ms = Time.get_ticks_msec()
 	return resp
