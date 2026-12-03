@@ -2729,7 +2729,7 @@ func _apply_world_atmosphere() -> void:
 		"tacos": 0.0068,
 		"metro": 0.0082,
 	}
-	env.fog_enabled = gq >= 1
+	env.fog_enabled = fx_glow and (gq >= 1)
 	if env.fog_enabled:
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 		env.fog_light_color = fog_colors.get(map_id, Color("#151d2a"))
@@ -2738,10 +2738,6 @@ func _apply_world_atmosphere() -> void:
 		env.fog_aerial_perspective = 0.0 if map_id == "metro" else 0.28
 
 func _setup_aaa_horror_details() -> void:
-	_flicker_lights.clear()
-	_explosive_barrels.clear()
-	_water_puddles.clear()
-	_sentry_turret.clear()
 	_story_beacons.clear()
 	_dust_data.clear()
 	if is_instance_valid(_dust_mm):
@@ -3654,6 +3650,8 @@ func _make_dusk_machine_mat(tint: Color, metal: float = 0.74, rough: float = 0.4
 	return m
 
 func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
+	if is_instance_valid(interactables_root) and interactables_root.get_node_or_null("SentryTurretPad") != null:
+		return
 	var root := Node3D.new()
 	root.name = "SentryTurretPad"
 	root.position = pos

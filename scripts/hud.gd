@@ -1807,6 +1807,9 @@ func _update_hud_sway(dt: float) -> void:
 	if get_tree().paused or not is_instance_valid(_player_ref):
 		_sway_pos = _sway_pos.lerp(Vector2.ZERO, clampf(dt * 12.0, 0.0, 1.0))
 		hud_motion_root.position = _sway_pos
+		if _defense_wheel_open and DisplayServer.get_name() != "headless":
+			if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		if mb_mat != null:
 			mb_mat.set_shader_parameter("u_strength", 0.0)
 			mb_mat.set_shader_parameter("u_turn", Vector2.ZERO)
@@ -1838,6 +1841,9 @@ func _update_hud_sway(dt: float) -> void:
 		_sway_pos = _sway_pos.lerp(Vector2.ZERO, clampf(dt * 16.0, 0.0, 1.0))
 		hud_motion_root.position = _sway_pos
 
+	if _defense_wheel_open and DisplayServer.get_name() != "headless":
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	if mb_mat != null:
 		if not mb_on:
 			set_meta("motion_blur_val", 0.0)
@@ -2097,6 +2103,8 @@ func _toggle_defense_wheel() -> void:
 	_defense_wheel.visible = _defense_wheel_open
 	if DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if _defense_wheel_open else Input.MOUSE_MODE_CAPTURED)
+		if OS.has_feature("web") and _defense_wheel_open:
+			JavaScriptBridge.eval("try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}")
 
 func _pick_defense_option(opt_id: String) -> void:
 	_defense_wheel_open = false
