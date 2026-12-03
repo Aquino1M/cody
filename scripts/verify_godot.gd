@@ -436,8 +436,8 @@ func _run_checks() -> void:
 		return
 
 	# Verify strict 2-weapon COD Zombies loadout, Mouse Wheel swap & active-slot replacement
-	if absf(gd.WEAPON_ROT_Y["deagle"] - PI) > 0.01 or absf(gd.WEAPON_ROT_Y["ump"] - PI) > 0.01 or absf(gd.WEAPON_ROT_Y["pistol"] - PI) > 0.01:
-		await _fail("Expected WEAPON_ROT_Y = PI for pistol, ump and deagle")
+	if absf(gd.WEAPON_ROT_Y["deagle"]) > 0.01 or absf(gd.WEAPON_ROT_Y["ump"]) > 0.01 or absf(gd.WEAPON_ROT_Y["pistol"]) > 0.01:
+		await _fail("Expected WEAPON_ROT_Y = 0.0 for GLB pistol, ump and deagle")
 		return
 	if player.loadout.size() != 2 or player.current_weapon != "rifle":
 		await _fail("Expected 2-weapon loadout ['pistol','rifle'] with rifle equipped, got: " + str(player.loadout))

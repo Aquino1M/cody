@@ -80,6 +80,9 @@ var _dusk_sight_red_nodes: Array[Node3D] = []
 var _dusk_sight_holo_nodes: Array[Node3D] = []
 var _dusk_red_glass_mi: MeshInstance3D = null
 var _dusk_holo_glass_mi: MeshInstance3D = null
+var _dusk_root: Node3D = null
+var _has_cur_optic_local: bool = false
+var _cur_optic_local: Vector3 = Vector3(0.0, 0.12, -0.11)
 # Duskline camera springs (recoilPitch, recoilYaw, landDip, roll) & progressive burst/ADS state
 var _cam_rec_p: float = 0.0
 var _cam_rec_pv: float = 0.0
@@ -943,7 +946,7 @@ func _physics_process(delta: float) -> void:
 	var spec: Dictionary = WEAPON_SPECS.get(current_weapon, WEAPON_SPECS["rifle"])
 	var hip_v: Vector3 = spec["hip"]
 	var hip_rot_rad: Vector3 = spec["rot"] * (PI / 180.0)
-	var ads_v := Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
+	var ads_v := Vector3(-_cur_optic_local.x, -_cur_optic_local.y, -_cur_optic_local.z - 0.19) if _has_cur_optic_local else Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
 	var lean_d := _lean_lag_x - _lean_x
 	var sway_damp := 1.0 - _ads_blend * 0.78
 	var wall_o := _wall_pullback * (1.0 - _ads_blend)
@@ -2194,6 +2197,8 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	_dusk_sight_holo_nodes.clear()
 	_dusk_red_glass_mi = null
 	_dusk_holo_glass_mi = null
+	_dusk_root = null
+	_has_cur_optic_local = false
 	_part_bolt = null
 	_part_charge = null
 	_part_mag = null
@@ -2203,6 +2208,7 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	var w_cfg: Dictionary = GameData.WEAPONS.get(current_weapon, GameData.WEAPONS["rifle"])
 	var has_dusk_pbr := str(w_cfg.get("pbr_tex", "")) != ""
 	if has_dusk_pbr:
+		_dusk_root = root
 		for dm in meshes:
 			var dmn := dm.name.to_lower()
 			if dmn == "magnifier" or dmn == "mag_lens":
@@ -2233,6 +2239,20 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 			elif dmn == "trigger":
 				_part_trigger = dm
 				_part_rest["trigger"] = dm.position
+		# Align Duskline weapon precisely by its real 3D trigger (right hand) and pump/handguard (left hand)
+		if is_instance_valid(_part_trigger) and _part_trigger is MeshInstance3D and (_part_trigger as MeshInstance3D).mesh != null:
+			var trig_xf := root.transform * _rel_transform_to(_part_trigger, root)
+			var trig_c := trig_xf * (_part_trigger as MeshInstance3D).mesh.get_aabb().get_center()
+			root.position += Vector3(0.0, 0.018, -0.038) - trig_c
+		if is_instance_valid(_part_pump) and _part_pump is MeshInstance3D and (_part_pump as MeshInstance3D).mesh != null:
+			var pump_xf := root.transform * _rel_transform_to(_part_pump, root)
+			var pump_c := pump_xf * (_part_pump as MeshInstance3D).mesh.get_aabb().get_center()
+			_cur_forend_local = Vector3(pump_c.x + 0.034, pump_c.y - 0.022, pump_c.z)
+		elif is_instance_valid(_part_mag) and _part_mag is MeshInstance3D and (_part_mag as MeshInstance3D).mesh != null:
+			var mag_xf := root.transform * _rel_transform_to(_part_mag, root)
+			var mag_c := mag_xf * (_part_mag as MeshInstance3D).mesh.get_aabb().get_center()
+			var fore_fwd := -0.15 if str(w_cfg.get("type", "")) == "rifle" else -0.11
+			_cur_forend_local = Vector3(mag_c.x + 0.036, clampf(mag_c.y + 0.048, -0.020, 0.032), mag_c.z + fore_fwd)
 	_apply_weapon_realism_materials(meshes, skin, skin_id, is_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")), is_pap)
 
 	# Attach calibrated 3D physical sight + Marker3D anchors (MuzzlePoint, SightPoint, RightHandAnchor, LeftHandAnchor)
@@ -2340,10 +2360,13 @@ func _sync_duskline_built_in_optics(is_pap: bool) -> float:
 		_optic_shader_mat = _build_duskline_optic_material(optic_col, 1.0 if use_holo else 0.0)
 		active_glass.material_override = _optic_shader_mat
 		_optic_lens_mi = active_glass
-		if active_glass.mesh != null and is_instance_valid(weapon_holder) and weapon_holder.is_inside_tree() and active_glass.is_inside_tree():
-			var rel := weapon_holder.global_transform.affine_inverse() * active_glass.global_transform
+		if active_glass.mesh != null and is_instance_valid(_dusk_root):
+			var rel := _dusk_root.transform * _rel_transform_to(active_glass, _dusk_root)
 			var c_local := rel * active_glass.mesh.get_aabb().get_center()
+			_cur_optic_local = c_local
+			_has_cur_optic_local = true
 			return clampf(c_local.y, 0.06, 0.24)
+	_has_cur_optic_local = false
 	return 0.12
 
 func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail_y: float, sight_z: float, muzzle_z: float, has_dusk_pbr: bool = false, is_glb_model: bool = false) -> float:
@@ -2515,6 +2538,8 @@ func _update_duskline_weapon_parts(dt: float) -> void:
 		var pr: Vector3 = _part_rest["pump"]
 		var p_slide := sin(_pump_anim * PI) * 0.085
 		_part_pump.position = pr + Vector3(0.0, 0.0, p_slide)
+		if is_instance_valid(_left_hand_anchor) and not reloading:
+			_left_hand_anchor.position = _cur_forend_local + Vector3(0.0, 0.0, p_slide * (weapon_holder.scale.z if is_instance_valid(weapon_holder) else 1.0))
 	if is_instance_valid(_part_trigger) and _part_rest.has("trigger"):
 		var tr: Vector3 = _part_rest["trigger"]
 		_part_trigger.position = tr + Vector3(0.0, 0.0, trigger_pull * 0.010)
