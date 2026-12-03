@@ -57,6 +57,7 @@ var _blueprint_mat: StandardMaterial3D = null
 var _visor_mat: StandardMaterial3D = null
 var _hero_root: Node3D = null
 var _hero_anim: AnimationPlayer = null
+var _hero_ual_skel: Skeleton3D = null
 var _hero_dusk_skel: Skeleton3D = null
 var _hero_weapon_mount: Node3D = null
 var _embers_mm: MultiMeshInstance3D = null
@@ -393,8 +394,9 @@ func _build_hero_operator() -> void:
 				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				dmat.metallic_texture = do_t
 				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.roughness = 0.80
-			dmat.metallic = 0.28
+			dmat.albedo_color = Color("#9aa694")
+			dmat.roughness = 0.86
+			dmat.metallic = 0.22
 			var dms: Array[MeshInstance3D] = []
 			_collect_meshes(dop, dms)
 			for dm in dms:
@@ -402,8 +404,6 @@ func _build_hero_operator() -> void:
 				dm.material_override = dmat
 			_hero_root.add_child(dop)
 			_hero_dusk_skel = _find_skeleton(dop)
-			if _hero_dusk_skel != null:
-				Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(_hero_dusk_skel, 0.0, false, true, false, false, 0.0)
 
 	_hero_anim = _find_anim_player(_hero_root)
 	if _hero_anim != null:
@@ -418,7 +418,8 @@ func _build_hero_operator() -> void:
 				_hero_anim.advance(0.05)
 				break
 
-	var sk := _hero_dusk_skel if _hero_dusk_skel != null else _find_skeleton(_hero_root)
+	_hero_ual_skel = _find_skeleton(_hero_root)
+	var sk := _hero_ual_skel
 	if sk != null:
 		if not has_dusk_op:
 			# Form-fitting Tactical Domed Helmet + Sleek NVG Visor + Plate Carrier & Rounded Pauldrons
@@ -434,9 +435,11 @@ func _build_hero_operator() -> void:
 			att.bone_name = "hand_r"
 			sk.add_child(att)
 			_hero_weapon_mount = Node3D.new()
-			_hero_weapon_mount.position = Vector3(0.0, 0.04, 0.02) if _hero_dusk_skel != null else Vector3(0.0, 0.06, 0.02)
-			_hero_weapon_mount.rotation_degrees = Vector3(0.0, 90.0, -90.0) if _hero_dusk_skel != null else Vector3(90.0, 0.0, 0.0)
+			_hero_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
+			_hero_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 			att.add_child(_hero_weapon_mount)
+		if is_instance_valid(_hero_dusk_skel):
+			Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(sk, _hero_dusk_skel)
 
 func _build_zombie_silhouettes() -> void:
 	if not ResourceLoader.exists(ZOMBIE_MODEL_PATH):
@@ -652,8 +655,8 @@ func _process(delta: float) -> void:
 	# Subtle hero operator idle stance sway beside the tactical workbench
 	if is_instance_valid(_hero_root):
 		_hero_root.rotation_degrees.y = -56.0 + sin(_time * 0.55) * 4.5
-	if is_instance_valid(_hero_dusk_skel):
-		Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(_hero_dusk_skel, 0.0, false, true, false, false, _time)
+	if is_instance_valid(_hero_ual_skel) and is_instance_valid(_hero_dusk_skel):
+		Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(_hero_ual_skel, _hero_dusk_skel)
 
 	# Camera breathing + smooth mouse parallax
 	var vp := get_viewport()

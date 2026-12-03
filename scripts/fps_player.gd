@@ -3387,8 +3387,9 @@ func _build_third_person_body() -> void:
 				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				dmat.metallic_texture = do_t
 				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.roughness = 0.82
-			dmat.metallic = 0.25
+			dmat.albedo_color = Color("#9aa694")
+			dmat.roughness = 0.86
+			dmat.metallic = 0.22
 			var dms: Array[MeshInstance3D] = []
 			_collect_meshes(dop, dms)
 			for dm in dms:
@@ -3396,8 +3397,6 @@ func _build_third_person_body() -> void:
 				dm.material_override = dmat
 			_tp_body.add_child(dop)
 			_tp_dusk_skel = _find_skeleton(dop)
-			if _tp_dusk_skel != null:
-				animate_duskline_skeleton(_tp_dusk_skel, 0.0, false, true, false, false, 0.0)
 
 	_tp_anim = _find_anim_player(_tp_body)
 	if _tp_anim:
@@ -3412,16 +3411,18 @@ func _build_third_person_body() -> void:
 			_tp_anim.play("Pistol_Idle")
 			_tp_anim.advance(0.05)
 
-	var sk := _tp_dusk_skel if _tp_dusk_skel != null else _find_skeleton(_tp_body)
+	var sk := _find_skeleton(_tp_body)
 	if sk and sk.find_bone("hand_r") >= 0:
 		var att := BoneAttachment3D.new()
 		att.name = "TpRightHand"
 		att.bone_name = "hand_r"
 		sk.add_child(att)
 		_tp_weapon_mount = Node3D.new()
-		_tp_weapon_mount.position = Vector3(0.0, 0.04, 0.02) if _tp_dusk_skel != null else Vector3(0.0, 0.06, 0.02)
-		_tp_weapon_mount.rotation_degrees = Vector3(0.0, 90.0, -90.0) if _tp_dusk_skel != null else Vector3(90.0, 0.0, 0.0)
+		_tp_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
+		_tp_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		att.add_child(_tp_weapon_mount)
+	if is_instance_valid(sk) and is_instance_valid(_tp_dusk_skel):
+		sync_duskline_from_ual(sk, _tp_dusk_skel)
 	_tp_name_lbl = Label3D.new()
 	_tp_name_lbl.position = Vector3(0.0, 2.08, 0.0)
 	_tp_name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -3479,26 +3480,79 @@ func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinti
 		camera.position = camera.position.lerp(desired, clampf(dt * 16.0, 0.0, 1.0))
 
 	if _tp_anim != null:
-		var target := "Pistol_Idle"
+		var target := "Pistol_Idle_Loop" if _tp_anim.has_animation("Pistol_Idle_Loop") else "Pistol_Idle"
 		if _tp_hit_timer > 0.0 and _tp_anim.has_animation("Hit_Chest"):
 			target = "Hit_Chest"
-		elif not is_on_floor() and _tp_anim.has_animation("Jump"):
-			target = "Jump"
+		elif not is_on_floor():
+			target = "Jump_Loop" if _tp_anim.has_animation("Jump_Loop") else ("Jump" if _tp_anim.has_animation("Jump") else target)
 		elif reloading and _tp_anim.has_animation("Pistol_Reload"):
 			target = "Pistol_Reload"
 		elif _tp_shoot_timer > 0.0 and _tp_anim.has_animation("Pistol_Shoot"):
 			target = "Pistol_Shoot"
-		elif sprinting and horiz_speed > 5.4 and _tp_anim.has_animation("Sprint"):
-			target = "Sprint"
-		elif horiz_speed > 0.45 and _tp_anim.has_animation("Jog_Fwd"):
-			target = "Jog_Fwd"
+		elif _crouch_blend > 0.35 or _slide_timer > 0.0:
+			if horiz_speed > 0.45 and _tp_anim.has_animation("Crouch_Fwd_Loop"):
+				target = "Crouch_Fwd_Loop"
+			elif _tp_anim.has_animation("Crouch_Idle_Loop"):
+				target = "Crouch_Idle_Loop"
+		elif sprinting and horiz_speed > 5.2:
+			target = "Sprint_Loop" if _tp_anim.has_animation("Sprint_Loop") else ("Sprint" if _tp_anim.has_animation("Sprint") else target)
+		elif horiz_speed > 0.45:
+			target = "Jog_Fwd_Loop" if _tp_anim.has_animation("Jog_Fwd_Loop") else ("Jog_Fwd" if _tp_anim.has_animation("Jog_Fwd") else target)
 		if _tp_anim.current_animation != target and _tp_anim.has_animation(target):
 			_tp_anim.play(target, 0.12)
 		_tp_anim.advance(dt)
 
 	if is_instance_valid(_tp_dusk_skel):
-		_tp_anim_time += dt
-		animate_duskline_skeleton(_tp_dusk_skel, horiz_speed, sprinting, is_on_floor(), _crouch_blend > 0.35 or _slide_timer > 0.0, downed, _tp_anim_time, _tp_shoot_timer)
+		var ual_sk := _find_skeleton(_tp_body)
+		if is_instance_valid(ual_sk):
+			sync_duskline_from_ual(ual_sk, _tp_dusk_skel)
+
+static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D) -> void:
+	if not is_instance_valid(ual_skel) or not is_instance_valid(dusk_skel):
+		return
+	var rot_pi := Basis(Vector3.UP, PI)
+	var bone_map := [
+		["pelvis", "pelvis"],
+		["spine_01", "spine_01"],
+		["spine_02", "spine_02"],
+		["spine_03", "spine_03"],
+		["neck_01", "neck_01"],
+		["Head", "head"],
+		["clavicle_l", "clavicle_l"],
+		["upperarm_l", "upperarm_l"],
+		["lowerarm_l", "lowerarm_l"],
+		["hand_l", "hand_l"],
+		["clavicle_r", "clavicle_r"],
+		["upperarm_r", "upperarm_r"],
+		["lowerarm_r", "lowerarm_r"],
+		["hand_r", "hand_r"],
+		["thigh_l", "thigh_l"],
+		["calf_l", "calf_l"],
+		["foot_l", "foot_l"],
+		["ball_l", "ball_l"],
+		["thigh_r", "thigh_r"],
+		["calf_r", "calf_r"],
+		["foot_r", "foot_r"],
+		["ball_r", "ball_r"],
+	]
+	for pair in bone_map:
+		var ui := ual_skel.find_bone(pair[0])
+		var di := dusk_skel.find_bone(pair[1])
+		if ui < 0 or di < 0:
+			continue
+		var u_pose_g: Transform3D = ual_skel.get_bone_global_pose(ui)
+		var u_rest_g: Transform3D = ual_skel.get_bone_global_rest(ui)
+		var d_rest_g: Transform3D = dusk_skel.get_bone_global_rest(di)
+		var u_delta_g: Basis = u_pose_g.basis * u_rest_g.basis.inverse()
+		var d_delta_g: Basis = rot_pi * u_delta_g * rot_pi
+		var d_target_g: Basis = d_delta_g * d_rest_g.basis
+		var dp := dusk_skel.get_bone_parent(di)
+		var dp_g: Basis = dusk_skel.get_bone_global_pose(dp).basis if dp >= 0 else Basis.IDENTITY
+		dusk_skel.set_bone_pose_rotation(di, Quaternion(dp_g.inverse() * d_target_g).normalized())
+		if pair[1] == "pelvis":
+			var pel_off: Vector3 = rot_pi * (u_pose_g.origin - u_rest_g.origin)
+			var dp_rest_g: Basis = dusk_skel.get_bone_global_rest(dp).basis if dp >= 0 else Basis.IDENTITY
+			dusk_skel.set_bone_pose_position(di, dusk_skel.get_bone_rest(di).origin + dp_rest_g.inverse() * pel_off)
 
 static func _pose_dusk_bone(sk: Skeleton3D, bname: String, q_char: Quaternion) -> void:
 	var idx := sk.find_bone(bname)

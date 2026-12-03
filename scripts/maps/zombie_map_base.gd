@@ -3055,21 +3055,22 @@ func _sync_multiplayer(dt: float) -> void:
 				if is_d:
 					rev_lbl.modulate = Color("#ef4444") if pulse_on else Color("#ffffff")
 			if is_instance_valid(anim):
-				var want_anim := "Idle"
+				var want_anim := "Pistol_Idle_Loop" if anim.has_animation("Pistol_Idle_Loop") else "Idle_Loop"
 				if is_d and anim.has_animation("Death01"):
 					want_anim = "Death01"
-				elif not on_flr and anim.has_animation("Jump"):
-					want_anim = "Jump"
-				elif spd > 5.4 and anim.has_animation("Sprint"):
-					want_anim = "Sprint"
-				elif spd > 0.4 and anim.has_animation("Walk"):
-					want_anim = "Walk"
+				elif not on_flr:
+					want_anim = "Jump_Loop" if anim.has_animation("Jump_Loop") else ("Jump" if anim.has_animation("Jump") else want_anim)
+				elif spd > 5.2:
+					want_anim = "Sprint_Loop" if anim.has_animation("Sprint_Loop") else ("Sprint" if anim.has_animation("Sprint") else want_anim)
+				elif spd > 0.4:
+					want_anim = "Jog_Fwd_Loop" if anim.has_animation("Jog_Fwd_Loop") else ("Walk_Loop" if anim.has_animation("Walk_Loop") else ("Walk" if anim.has_animation("Walk") else want_anim))
 				if anim.current_animation != want_anim and anim.has_animation(want_anim):
 					anim.play(want_anim, 0.12)
 				anim.advance(dt)
 			var dsk: Skeleton3D = rp.get("dusk_skel", null)
-			if is_instance_valid(dsk):
-				Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(dsk, spd, spd > 5.4, on_flr, false, is_d, Time.get_ticks_msec() * 0.001)
+			var usk: Skeleton3D = rp.get("ual_skel", null)
+			if is_instance_valid(dsk) and is_instance_valid(usk):
+				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(usk, dsk)
 			if is_d and not p_downed and is_instance_valid(player) and _dist_xz(player.global_position, n.global_position) < 3.2:
 				any_down_near = str(uname)
 
@@ -3185,12 +3186,14 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		rp_node.position = pos
 		var body_inst: Node3D = null
 		var anim_p: AnimationPlayer = null
+		var ual_skel: Skeleton3D = null
 		var dusk_skel: Skeleton3D = null
 		var wep_mount: Node3D = null
 		if UAL1_AVATAR_SCENE != null:
 			body_inst = UAL1_AVATAR_SCENE.instantiate()
 			body_inst.rotation.y = PI
 			_style_remote_avatar(body_inst)
+			ual_skel = _find_skeleton_recursive(body_inst)
 			var dusk_op_p := "res://assets/models/characters/duskline_operator.glb"
 			if ResourceLoader.exists(dusk_op_p):
 				var rms: Array = []
@@ -3220,8 +3223,9 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 						dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 						dmat.metallic_texture = do_t
 						dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-					dmat.roughness = 0.82
-					dmat.metallic = 0.25
+					dmat.albedo_color = Color("#9aa694")
+					dmat.roughness = 0.86
+					dmat.metallic = 0.22
 					var dms: Array = []
 					_collect_meshes_recursive(dop, dms)
 					for dm in dms:
@@ -3230,19 +3234,27 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 							(dm as MeshInstance3D).material_override = dmat
 					body_inst.add_child(dop)
 					dusk_skel = _find_skeleton_recursive(dop)
-					if dusk_skel != null:
-						Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(dusk_skel, 0.0, false, true, false, false, 0.0)
 			rp_node.add_child(body_inst)
 			anim_p = body_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
-			var sk := dusk_skel if dusk_skel != null else _find_skeleton_recursive(body_inst)
+			if anim_p != null:
+				anim_p.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+				for aname in ["Idle_Loop", "Pistol_Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop"]:
+					if anim_p.has_animation(aname):
+						anim_p.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
+				if anim_p.has_animation("Pistol_Idle_Loop"):
+					anim_p.play("Pistol_Idle_Loop")
+					anim_p.advance(0.05)
+			if is_instance_valid(ual_skel) and is_instance_valid(dusk_skel):
+				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(ual_skel, dusk_skel)
+			var sk := ual_skel if is_instance_valid(ual_skel) else dusk_skel
 			if sk and sk.find_bone("hand_r") >= 0:
 				var att := BoneAttachment3D.new()
 				att.name = "RemoteRightHand"
 				att.bone_name = "hand_r"
 				sk.add_child(att)
 				wep_mount = Node3D.new()
-				wep_mount.position = Vector3(0.0, 0.04, 0.02) if dusk_skel != null else Vector3(0.0, 0.06, 0.02)
-				wep_mount.rotation_degrees = Vector3(0.0, 90.0, -90.0) if dusk_skel != null else Vector3(90.0, 0.0, 0.0)
+				wep_mount.position = Vector3(0.0, 0.06, 0.02)
+				wep_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 				att.add_child(wep_mount)
 		if body_inst == null:
 			var body := MeshInstance3D.new()
@@ -3269,7 +3281,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		add_child(rp_node)
 		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
-			"node": rp_node, "anim": anim_p, "dusk_skel": dusk_skel, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
+			"node": rp_node, "anim": anim_p, "ual_skel": ual_skel, "dusk_skel": dusk_skel, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
 			"target_pos": pos, "target_yaw": yaw,
 			"spd": 0.0, "on_floor": true, "downed": false, "hp": 100, "max_hp": 100, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
 		}
