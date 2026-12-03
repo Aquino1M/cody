@@ -1716,11 +1716,16 @@ void fragment() {
 					_sh_rest_valid = true
 				_left_fingers.clear()
 				_left_thumb_bones.clear()
-				for tfn in ["DEF-thumb.01.L", "DEF-thumb.02.L"]:
+				for tfn in ["DEF-thumb.01.L", "DEF-thumb.02.L", "DEF-thumb.03.L"]:
 					var tfi := sk.find_bone(tfn)
 					if tfi >= 0:
 						_left_thumb_bones.append(tfi)
-				for fn in ["DEF-f_index.01.L", "DEF-f_index.02.L", "DEF-f_middle.01.L", "DEF-f_middle.02.L", "DEF-f_ring.01.L", "DEF-f_ring.02.L", "DEF-f_pinky.01.L", "DEF-f_pinky.02.L"]:
+				for fn in [
+					"DEF-f_index.01.L", "DEF-f_index.02.L", "DEF-f_index.03.L",
+					"DEF-f_middle.01.L", "DEF-f_middle.02.L", "DEF-f_middle.03.L",
+					"DEF-f_ring.01.L", "DEF-f_ring.02.L", "DEF-f_ring.03.L",
+					"DEF-f_pinky.01.L", "DEF-f_pinky.02.L", "DEF-f_pinky.03.L",
+				]:
 					var fi := sk.find_bone(fn)
 					if fi >= 0:
 						_left_fingers.append(fi)
@@ -1907,8 +1912,8 @@ func _apply_weapon_arm_pose() -> void:
 		var sh_shift := Vector3(-0.012, -0.022, 0.020) * _ik_blend if not _cur_is_pistol else Vector3(0.0, -0.018, 0.010) * _ik_blend
 		_skel_ref.set_bone_pose_position(sh, base_sh + sh_shift)
 
-	# Compute live left-hand target in GripMount local space (detaches smoothly to magazine during reload)
-	var live_left_local := _cur_forend_local
+	# Compute live left-hand target in GripMount local space (follows pump-action & detaches to mag on reload)
+	var live_left_local := _left_hand_anchor.position if is_instance_valid(_left_hand_anchor) else _cur_forend_local
 	if reloading:
 		var rp := clampf(reload_elapsed / maxf(0.18, reload_duration), 0.0, 1.0)
 		var mag_w := 0.0
@@ -1921,7 +1926,7 @@ func _apply_weapon_arm_pose() -> void:
 			mag_drop = Vector3(-0.02, -0.14 * dt_m, 0.04 * dt_m)
 		elif rp < 0.86:
 			mag_w = 1.0 - smoothstep(0.62, 0.86, rp)
-		live_left_local = _cur_forend_local.lerp(_cur_mag_local + mag_drop, mag_w)
+		live_left_local = live_left_local.lerp(_cur_mag_local + mag_drop, mag_w)
 
 	var skel_to_grip: Transform3D = _skel_ref.global_transform.affine_inverse() * grip_mount_node.global_transform
 	var target_skel: Vector3 = skel_to_grip * live_left_local
@@ -1933,8 +1938,8 @@ func _apply_weapon_arm_pose() -> void:
 	var d := clampf(ST.length(), 0.06, L1_LEN + L2_LEN - 0.008)
 	var dir := ST.normalized()
 
-	# Outward & downward pole vector (skeleton pre-PI-rotated space: +X = player left, -Y = down, -Z = back)
-	var pole := Vector3(0.68, -1.0, -0.20).normalized()
+	# Outward & downward elbow pole vector (skeleton pre-PI-rotated space: +X = player left, -Y = down, -Z = back)
+	var pole := Vector3(0.58, -1.0, -0.24).normalized()
 	var bend := (pole - dir * pole.dot(dir))
 	if bend.length_squared() < 0.0001:
 		bend = Vector3.DOWN
@@ -1959,14 +1964,14 @@ func _apply_weapon_arm_pose() -> void:
 	var b2 := _basis_from_y(u2, fore_up_hint)
 	_skel_ref.set_bone_pose_rotation(fa, Quaternion(b1.inverse() * b2))
 
-	# Orient Left Hand cleanly by weapon category (cup for pistols, upright wrap for bullpup foregrips, palm-up cup for handguards)
+	# Orient Left Hand cleanly by weapon category (cup for pistols, upright wrap for foregrips, tactical C-clamp for handguards)
 	var hand_des: Basis
 	if _cur_left_mode == "cup":
 		hand_des = _basis_from_y(Vector3(-0.56, 0.14, 0.81).normalized(), Vector3(-0.04, 0.96, -0.26).normalized())
 	elif _cur_left_mode == "foregrip":
-		hand_des = _basis_from_y(Vector3(-0.36, 0.22, 0.91).normalized(), Vector3(0.20, 0.95, -0.22).normalized())
+		hand_des = _basis_from_y(Vector3(-0.34, 0.24, 0.91).normalized(), Vector3(0.24, 0.94, -0.22).normalized())
 	else:
-		hand_des = _basis_from_y(Vector3(-0.32, 0.20, 0.92).normalized(), Vector3(0.32, 0.92, -0.20).normalized())
+		hand_des = _basis_from_y(Vector3(-0.28, 0.28, 0.92).normalized(), Vector3(0.44, 0.87, -0.22).normalized())
 	var q_wrist := Quaternion(b2.inverse() * hand_des)
 	if fat >= 0:
 		# Share 48% of wrist rotation cleanly onto twist bone DEF-forearm.L.001 to eliminate wrist pinch/twist
@@ -1976,13 +1981,25 @@ func _apply_weapon_arm_pose() -> void:
 	else:
 		_skel_ref.set_bone_pose_rotation(lh, q_wrist)
 
-	var f_curl := 0.18 if _cur_left_mode == "cup" else (0.28 if _cur_left_mode == "foregrip" else 0.24)
-	for fi in _left_fingers:
+	var base_curl := 0.16 if _cur_left_mode == "cup" else (0.30 if _cur_left_mode == "foregrip" else 0.24)
+	for f_idx in _left_fingers.size():
+		var fi: int = _left_fingers[f_idx]
+		var finger_grp := float(f_idx / 3) # 0=index, 1=middle, 2=ring, 3=pinky
+		var joint_lvl := f_idx % 3 # 0=.01, 1=.02, 2=.03
+		var curl_a := (base_curl + finger_grp * 0.042) * (0.85 if joint_lvl == 2 else 1.0)
 		var rf := _skel_ref.get_bone_pose_rotation(fi)
-		_skel_ref.set_bone_pose_rotation(fi, rf * Quaternion(Vector3.RIGHT, f_curl))
-	for ti in _left_thumb_bones:
+		_skel_ref.set_bone_pose_rotation(fi, rf * Quaternion(Vector3.RIGHT, curl_a))
+	for t_idx in _left_thumb_bones.size():
+		var ti: int = _left_thumb_bones[t_idx]
 		var rt := _skel_ref.get_bone_pose_rotation(ti)
-		var q_t := Quaternion(Vector3.FORWARD, -0.14) * Quaternion(Vector3.RIGHT, 0.08) if _cur_is_pistol else Quaternion(Vector3.FORWARD, -0.26) * Quaternion(Vector3.RIGHT, 0.10)
+		var q_t: Quaternion
+		if _cur_is_pistol:
+			q_t = Quaternion(Vector3.FORWARD, -0.14) * Quaternion(Vector3.RIGHT, 0.08)
+		elif _cur_left_mode == "foregrip":
+			q_t = Quaternion(Vector3.FORWARD, -0.22) * Quaternion(Vector3.RIGHT, 0.10)
+		else:
+			# C-clamp thumb resting high & forward along top-left handguard rail
+			q_t = (Quaternion(Vector3.FORWARD, 0.14) * Quaternion(Vector3.RIGHT, -0.12)) if t_idx == 0 else Quaternion(Vector3.RIGHT, 0.06)
 		_skel_ref.set_bone_pose_rotation(ti, rt * q_t)
 
 func _basis_from_y(y_axis: Vector3, hint_z: Vector3) -> Basis:
@@ -2186,9 +2203,9 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 				fore_bot_y = grip_y + 0.015
 			# Place wrist directly UNDER centerline of handguard/foregrip (+X compensates wrist-to-palm offset so fingers wrap underside cleanly)
 			var handguard_y := clampf(fore_bot_y, grip_y - 0.022, grip_top_y - 0.022)
-			var x_lat := 0.038 if _cur_left_mode == "foregrip" else 0.044
+			var x_lat := 0.024 if _cur_left_mode == "foregrip" else 0.026
 			var z_rel := clampf(fore_z - grip_z, -0.32, -0.10)
-			_cur_forend_local = Vector3(x_lat, (handguard_y - grip_y) - 0.006, z_rel)
+			_cur_forend_local = Vector3(x_lat, (handguard_y - grip_y) - 0.008, z_rel)
 			_cur_mag_local = Vector3(0.018, -0.088, clampf(z_rel * 0.45, -0.16, -0.05))
 
 		# Automatic AABB validation: guarantee LeftHandAnchor stays cleanly inside weapon's physical bounds
@@ -2288,12 +2305,12 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 		if is_instance_valid(_part_pump) and _part_pump is MeshInstance3D and (_part_pump as MeshInstance3D).mesh != null:
 			var pump_xf := root.transform * _rel_transform_to(_part_pump, root)
 			var pump_c := pump_xf * (_part_pump as MeshInstance3D).mesh.get_aabb().get_center()
-			_cur_forend_local = Vector3(pump_c.x + 0.034, pump_c.y - 0.022, pump_c.z)
+			_cur_forend_local = Vector3(pump_c.x + 0.024, pump_c.y - 0.018, pump_c.z)
 		elif is_instance_valid(_part_mag) and _part_mag is MeshInstance3D and (_part_mag as MeshInstance3D).mesh != null:
 			var mag_xf := root.transform * _rel_transform_to(_part_mag, root)
 			var mag_c := mag_xf * (_part_mag as MeshInstance3D).mesh.get_aabb().get_center()
 			var fore_fwd := -0.15 if str(w_cfg.get("type", "")) == "rifle" else -0.11
-			_cur_forend_local = Vector3(mag_c.x + 0.036, clampf(mag_c.y + 0.048, -0.020, 0.032), mag_c.z + fore_fwd)
+			_cur_forend_local = Vector3(mag_c.x + 0.026, clampf(mag_c.y + 0.044, -0.022, 0.028), mag_c.z + fore_fwd)
 	_apply_weapon_realism_materials(meshes, skin, skin_id, is_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")), is_pap)
 
 	# Attach calibrated 3D physical sight + Marker3D anchors (MuzzlePoint, SightPoint, RightHandAnchor, LeftHandAnchor)
