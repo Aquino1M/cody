@@ -76,6 +76,10 @@ var _was_low_hp: bool = false
 var _sight_mode: int = 0 # 0=DUSKLINE RED DOT, 1=DUSKLINE HOLO EOTECH, 2=TACTICAL GREEN HOLO
 var _optic_lens_mi: MeshInstance3D = null
 var _optic_shader_mat: ShaderMaterial = null
+var _dusk_sight_red_nodes: Array[Node3D] = []
+var _dusk_sight_holo_nodes: Array[Node3D] = []
+var _dusk_red_glass_mi: MeshInstance3D = null
+var _dusk_holo_glass_mi: MeshInstance3D = null
 # Duskline 6-DOF damped harmonic springs (x, vel)
 var _lean_target: float = 0.0
 var _lean_x: float = 0.0
@@ -2123,15 +2127,35 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	root.position = -_cur_grip_local
 
 	var is_pap := bool(pack_a_punched.get(current_weapon, false))
+	_dusk_sight_red_nodes.clear()
+	_dusk_sight_holo_nodes.clear()
+	_dusk_red_glass_mi = null
+	_dusk_holo_glass_mi = null
+	var w_cfg: Dictionary = GameData.WEAPONS.get(current_weapon, GameData.WEAPONS["rifle"])
+	var has_dusk_pbr := str(w_cfg.get("pbr_tex", "")) != ""
+	if has_dusk_pbr:
+		for dm in meshes:
+			var dmn := dm.name.to_lower()
+			if dmn == "magnifier" or dmn == "mag_lens":
+				dm.visible = false
+			elif dmn == "sight_red":
+				_dusk_sight_red_nodes.append(dm)
+			elif dmn == "red_glass":
+				_dusk_sight_red_nodes.append(dm)
+				_dusk_red_glass_mi = dm
+			elif dmn == "sight_holo":
+				_dusk_sight_holo_nodes.append(dm)
+			elif dmn == "holo_glass":
+				_dusk_sight_holo_nodes.append(dm)
+				_dusk_holo_glass_mi = dm
 	_apply_weapon_realism_materials(meshes, skin, skin_id, is_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")), is_pap)
 
 	# Attach calibrated 3D physical sight + Marker3D anchors (MuzzlePoint, SightPoint, RightHandAnchor, LeftHandAnchor)
-	var w_cfg: Dictionary = GameData.WEAPONS.get(current_weapon, GameData.WEAPONS["rifle"])
 	var wtype := str(w_cfg.get("type", "rifle"))
 	var rail_y_rel := clampf(sight_y - grip_y, 0.055, 0.21)
 	var sight_z_rel := -0.05 if (wtype == "pistol" or current_weapon == "ray_blaster") else -0.08
 	var muzzle_z_rel := clampf(nmin.z - grip_z, -0.82, -0.14)
-	var reticle_y_rel := _attach_tactical_3d_sight(wtype, is_pap, current_weapon, rail_y_rel, sight_z_rel, muzzle_z_rel)
+	var reticle_y_rel := _attach_tactical_3d_sight(wtype, is_pap, current_weapon, rail_y_rel, sight_z_rel, muzzle_z_rel, has_dusk_pbr, model_path.ends_with(".glb"))
 	_cur_sight_above_grip = reticle_y_rel
 	var muzzle_local := Vector3(0.0, maxf(0.02, rail_y_rel - 0.018), muzzle_z_rel - 0.03)
 	if is_instance_valid(weapon_holder):
@@ -2217,7 +2241,27 @@ func _add_sight_part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, ro
 	parent.add_child(mi)
 	return mi
 
-func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail_y: float, sight_z: float, muzzle_z: float) -> float:
+func _sync_duskline_built_in_optics(is_pap: bool) -> float:
+	var use_holo := (_sight_mode >= 1) and is_instance_valid(_dusk_holo_glass_mi)
+	for rn in _dusk_sight_red_nodes:
+		if is_instance_valid(rn):
+			rn.visible = not use_holo
+	for hn in _dusk_sight_holo_nodes:
+		if is_instance_valid(hn):
+			hn.visible = use_holo
+	var active_glass: MeshInstance3D = _dusk_holo_glass_mi if use_holo else _dusk_red_glass_mi
+	if is_instance_valid(active_glass):
+		var optic_col := Color("#e879f9") if is_pap else _get_sight_mode_color()
+		_optic_shader_mat = _build_duskline_optic_material(optic_col, 1.0 if use_holo else 0.0)
+		active_glass.material_override = _optic_shader_mat
+		_optic_lens_mi = active_glass
+		if active_glass.mesh != null and is_instance_valid(weapon_holder) and weapon_holder.is_inside_tree() and active_glass.is_inside_tree():
+			var rel := weapon_holder.global_transform.affine_inverse() * active_glass.global_transform
+			var c_local := rel * active_glass.mesh.get_aabb().get_center()
+			return clampf(c_local.y, 0.06, 0.24)
+	return 0.12
+
+func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail_y: float, sight_z: float, muzzle_z: float, has_dusk_pbr: bool = false, is_glb_model: bool = false) -> float:
 	if not is_instance_valid(weapon_holder):
 		return rail_y
 	_ensure_sight_materials()
@@ -2225,36 +2269,40 @@ func _attach_tactical_3d_sight(wtype: String, is_pap: bool, wep_id: String, rail
 	if old_s != null:
 		weapon_holder.remove_child(old_s)
 		old_s.queue_free()
+	if has_dusk_pbr and (is_instance_valid(_dusk_red_glass_mi) or is_instance_valid(_dusk_holo_glass_mi)):
+		# Duskline AAA GLBs already include real 3D rails, barrel, Aimpoint Red Dot & EOTech Holo meshes
+		return _sync_duskline_built_in_optics(is_pap)
 	var sroot := Node3D.new()
 	sroot.name = "TacticalSight3D"
 	weapon_holder.add_child(sroot)
 
-	# Realistic 3D Tactical Hardware Details (Picatinny Top Rail + Muzzle Brake + Side PEQ/Light)
-	var rail_len := clampf(absf(muzzle_z - sight_z) * 0.78, 0.08, 0.28)
-	var rail_bm := BoxMesh.new()
-	rail_bm.size = Vector3(0.015, 0.0055, rail_len)
-	_add_sight_part(sroot, rail_bm, _s_sight_frame_mat, Vector3(0.0, rail_y - 0.001, sight_z - rail_len * 0.35))
-	var muzzle_cm := CylinderMesh.new()
-	muzzle_cm.top_radius = 0.010 if wtype == "pistol" else 0.013
-	muzzle_cm.bottom_radius = 0.009 if wtype == "pistol" else 0.012
-	muzzle_cm.height = 0.032 if wtype == "pistol" else 0.048
-	muzzle_cm.radial_segments = 10
-	_add_sight_part(sroot, muzzle_cm, _s_sight_frame_mat, Vector3(0.0, maxf(0.02, rail_y - 0.017), muzzle_z - 0.012), Vector3(90.0, 0.0, 0.0))
-	if wtype != "pistol":
-		var peq_bm := BoxMesh.new()
-		peq_bm.size = Vector3(0.016, 0.014, 0.056)
-		var peq_z := clampf(muzzle_z + 0.11, -0.46, -0.14)
-		_add_sight_part(sroot, peq_bm, _s_sight_frame_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z))
-		var diode_sm := SphereMesh.new()
-		diode_sm.radius = 0.0024
-		diode_sm.height = 0.0048
-		diode_sm.radial_segments = 6
-		diode_sm.rings = 3
-		_add_sight_part(sroot, diode_sm, _s_sight_tritium_g_mat if not is_pap else _s_sight_pap_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z - 0.029))
-	else:
-		var tac_l := BoxMesh.new()
-		tac_l.size = Vector3(0.014, 0.012, 0.042)
-		_add_sight_part(sroot, tac_l, _s_sight_frame_mat, Vector3(0.0, maxf(0.004, rail_y - 0.036), muzzle_z + 0.038))
+	# Realistic 3D Tactical Hardware Details (Picatinny Top Rail + Muzzle Brake + Side PEQ/Light for legacy OBJs)
+	if not is_glb_model:
+		var rail_len := clampf(absf(muzzle_z - sight_z) * 0.78, 0.08, 0.28)
+		var rail_bm := BoxMesh.new()
+		rail_bm.size = Vector3(0.015, 0.0055, rail_len)
+		_add_sight_part(sroot, rail_bm, _s_sight_frame_mat, Vector3(0.0, rail_y - 0.001, sight_z - rail_len * 0.35))
+		var muzzle_cm := CylinderMesh.new()
+		muzzle_cm.top_radius = 0.010 if wtype == "pistol" else 0.013
+		muzzle_cm.bottom_radius = 0.009 if wtype == "pistol" else 0.012
+		muzzle_cm.height = 0.032 if wtype == "pistol" else 0.048
+		muzzle_cm.radial_segments = 10
+		_add_sight_part(sroot, muzzle_cm, _s_sight_frame_mat, Vector3(0.0, maxf(0.02, rail_y - 0.017), muzzle_z - 0.012), Vector3(90.0, 0.0, 0.0))
+		if wtype != "pistol":
+			var peq_bm := BoxMesh.new()
+			peq_bm.size = Vector3(0.016, 0.014, 0.056)
+			var peq_z := clampf(muzzle_z + 0.11, -0.46, -0.14)
+			_add_sight_part(sroot, peq_bm, _s_sight_frame_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z))
+			var diode_sm := SphereMesh.new()
+			diode_sm.radius = 0.0024
+			diode_sm.height = 0.0048
+			diode_sm.radial_segments = 6
+			diode_sm.rings = 3
+			_add_sight_part(sroot, diode_sm, _s_sight_tritium_g_mat if not is_pap else _s_sight_pap_mat, Vector3(0.019, maxf(0.02, rail_y - 0.014), peq_z - 0.029))
+		else:
+			var tac_l := BoxMesh.new()
+			tac_l.size = Vector3(0.014, 0.012, 0.042)
+			_add_sight_part(sroot, tac_l, _s_sight_frame_mat, Vector3(0.0, maxf(0.004, rail_y - 0.036), muzzle_z + 0.038))
 
 	if wtype == "pistol" or wtype == "shotgun":
 		# 3D Tritium Iron Sights (2 glowing green rear notch dots + 1 glowing orange front post dot)
@@ -2469,7 +2517,9 @@ func _cycle_sight_mode() -> void:
 	if _s_sight_red_mat != null:
 		_s_sight_red_mat.albedo_color = col
 		_s_sight_red_mat.emission = col
-	if _optic_shader_mat != null:
+	if is_instance_valid(_dusk_red_glass_mi) or is_instance_valid(_dusk_holo_glass_mi):
+		_cur_sight_above_grip = _sync_duskline_built_in_optics(bool(pack_a_punched.get(current_weapon, false)))
+	elif _optic_shader_mat != null:
 		_optic_shader_mat.set_shader_parameter("u_mark_color", Vector3(col.r, col.g, col.b))
 		_optic_shader_mat.set_shader_parameter("u_kind", 1.0 if _sight_mode >= 1 else 0.0)
 	_seat_vel += 0.55
@@ -2479,37 +2529,88 @@ func _cycle_sight_mode() -> void:
 func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictionary, skin_id: String, is_skin_glb: bool, _is_pap: bool) -> void:
 	var w_entry: Dictionary = GameData.WEAPONS.get(current_weapon, {})
 	var ext_pbr_tex := str(w_entry.get("pbr_tex", ""))
-	if skin_id == "standard" and ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
+	if ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
+		var ext_arm := str(w_entry.get("pbr_arm", ""))
+		var ext_nrm := str(w_entry.get("pbr_norm", ""))
 		var pkey := "dusk_pbr_" + current_weapon
 		var pmat: StandardMaterial3D = _s_weapon_mat_cache.get(pkey, null)
 		if pmat == null:
 			pmat = StandardMaterial3D.new()
 			pmat.albedo_texture = ResourceLoader.load(ext_pbr_tex) as Texture2D
-			pmat.roughness = 0.50
-			pmat.metallic = 0.65
-			var ext_arm := str(w_entry.get("pbr_arm", ""))
-			if not OS.has_feature("web") and ext_arm != "" and ResourceLoader.exists(ext_arm):
+			pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			pmat.roughness = 0.85
+			pmat.metallic = 0.88
+			if ext_arm != "" and ResourceLoader.exists(ext_arm):
 				var arm_t := ResourceLoader.load(ext_arm) as Texture2D
 				if arm_t:
+					pmat.ao_enabled = true
+					pmat.ao_texture = arm_t
+					pmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+					pmat.ao_light_affect = 0.65
 					pmat.roughness_texture = arm_t
 					pmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 					pmat.metallic_texture = arm_t
 					pmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			var ext_nrm := str(w_entry.get("pbr_norm", ""))
-			if not OS.has_feature("web") and ext_nrm != "" and ResourceLoader.exists(ext_nrm):
+			if ext_nrm != "" and ResourceLoader.exists(ext_nrm):
 				var nrm_t := ResourceLoader.load(ext_nrm) as Texture2D
 				if nrm_t:
 					pmat.normal_enabled = true
 					pmat.normal_texture = nrm_t
+					pmat.normal_scale = 0.95
 			_s_weapon_mat_cache[pkey] = pmat
+		var smat: StandardMaterial3D = null
+		if skin_id != "standard":
+			var skey := "dusk_skin_%s_%s" % [current_weapon, skin_id]
+			smat = _s_weapon_mat_cache.get(skey, null)
+			if smat == null:
+				smat = pmat.duplicate() as StandardMaterial3D
+				var st_path := str(skin.get("tex", ""))
+				var st_tex: Texture2D = ResourceLoader.load(st_path) as Texture2D if (st_path != "" and ResourceLoader.exists(st_path)) else null
+				var rar := str(skin.get("rarity", "COMUM"))
+				var is_mythic := (rar == "MÍTICA")
+				var is_legendary := (rar == "LENDÁRIA")
+				var is_epic := (rar == "ÉPICA")
+				var is_gold := (skin_id == "gold")
+				if st_tex != null:
+					smat.albedo_texture = st_tex
+					smat.albedo_color = Color.WHITE
+					smat.uv1_triplanar = true
+					smat.uv1_scale = Vector3(1.65, 1.65, 1.65)
+				else:
+					smat.albedo_color = Color(str(skin.get("color", "#778995")))
+				if is_gold:
+					smat.metallic = 0.96
+					smat.roughness = 0.24
+				elif is_mythic or is_legendary:
+					smat.metallic = 0.78
+					smat.roughness = 0.30
+				elif is_epic:
+					smat.metallic = 0.62
+					smat.roughness = 0.42
+				else:
+					smat.metallic = 0.38
+					smat.roughness = 0.58
+				if str(skin.get("emissive", "")) != "":
+					smat.emission_enabled = true
+					if st_tex != null and (is_legendary or is_mythic or is_epic):
+						smat.emission_texture = st_tex
+						smat.emission = Color.WHITE.lerp(Color(str(skin["emissive"])), 0.35)
+					else:
+						smat.emission = Color(str(skin["emissive"]))
+					smat.emission_energy_multiplier = 0.42 if is_mythic else (0.24 if is_legendary else (0.12 if is_epic else 0.06))
+				_s_weapon_mat_cache[skey] = smat
 		for m in meshes:
 			if m.mesh == null:
 				continue
+			var mname := m.name.to_lower()
+			var is_hw_mesh := ("sight_" in mname) or ("bolt" in mname) or ("charging" in mname) or ("trigger" in mname) or ("selector" in mname) or ("mag" in mname) or ("shell" in mname)
 			for s in m.mesh.get_surface_count():
 				var orig := m.mesh.surface_get_material(s)
 				var oname := str(orig.resource_name).to_lower() if orig else ""
-				if not ("glass" in oname) and not ("lens" in oname) and not ("optic" in oname):
-					m.set_surface_override_material(s, pmat)
+				if ("glass" in oname) or ("lens" in oname):
+					continue
+				var is_accent := is_hw_mesh or ("black" in oname) or ("rubber" in oname) or ("grip" in oname) or ("optic" in oname) or ("steel" in oname) or ("brass" in oname) or ("red" in oname)
+				m.set_surface_override_material(s, pmat if (smat == null or is_accent) else smat)
 		return
 	if is_skin_glb:
 		return
@@ -2545,7 +2646,7 @@ func _apply_weapon_realism_materials(meshes: Array[MeshInstance3D], skin: Dictio
 			if _s_gun_rough_tex:
 				mat.roughness_texture = _s_gun_rough_tex
 
-			if skin_id != "standard" and (s == 0 or (not ("wood" in orig_name) and not ("brown" in orig_name) and not ("grip" in orig_name))):
+			if skin_id != "standard" and (s == 0 or (not ("wood" in orig_name) and not ("brown" in orig_name) and not ("grip" in orig_name) and not ("rubber" in orig_name) and not ("optic" in orig_name) and not ("scope" in orig_name) and not ("rail" in orig_name))):
 				var rar := str(skin.get("rarity", "COMUM"))
 				var is_mythic := (rar == "MÍTICA")
 				var is_legendary := (rar == "LENDÁRIA")

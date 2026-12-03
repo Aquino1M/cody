@@ -246,33 +246,73 @@ static func populate_weapon_node(holder: Node3D, weapon_id: String, skin_id: Str
 	holder.position = -(Basis(Vector3.UP, rot_y) * (center * scale_f))
 
 	var ext_pbr_tex := str(w.get("pbr_tex", ""))
-	if skin_id == "standard" and ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
+	if ext_pbr_tex != "" and ResourceLoader.exists(ext_pbr_tex):
 		var pmat := StandardMaterial3D.new()
 		pmat.albedo_texture = ResourceLoader.load(ext_pbr_tex) as Texture2D
-		pmat.roughness = 0.52
-		pmat.metallic = 0.65
+		pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pmat.roughness = 0.85
+		pmat.metallic = 0.88
 		var ext_arm := str(w.get("pbr_arm", ""))
-		if not OS.has_feature("web") and ext_arm != "" and ResourceLoader.exists(ext_arm):
+		if ext_arm != "" and ResourceLoader.exists(ext_arm):
 			var arm_t := ResourceLoader.load(ext_arm) as Texture2D
 			if arm_t:
+				pmat.ao_enabled = true
+				pmat.ao_texture = arm_t
+				pmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				pmat.ao_light_affect = 0.65
 				pmat.roughness_texture = arm_t
 				pmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				pmat.metallic_texture = arm_t
 				pmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 		var ext_nrm := str(w.get("pbr_norm", ""))
-		if not OS.has_feature("web") and ext_nrm != "" and ResourceLoader.exists(ext_nrm):
+		if ext_nrm != "" and ResourceLoader.exists(ext_nrm):
 			var nrm_t := ResourceLoader.load(ext_nrm) as Texture2D
 			if nrm_t:
 				pmat.normal_enabled = true
 				pmat.normal_texture = nrm_t
+				pmat.normal_scale = 0.95
+		var smat: StandardMaterial3D = null
+		if skin_id != "standard":
+			smat = pmat.duplicate() as StandardMaterial3D
+			var st_path := str(sk.get("tex", ""))
+			var st_tex: Texture2D = ResourceLoader.load(st_path) as Texture2D if (st_path != "" and ResourceLoader.exists(st_path)) else null
+			var rar := str(sk.get("rarity", "COMUM"))
+			var is_mythic := (rar == "MÍTICA")
+			var is_legendary := (rar == "LENDÁRIA")
+			var is_epic := (rar == "ÉPICA")
+			var is_gold := (skin_id == "gold")
+			if st_tex != null:
+				smat.albedo_texture = st_tex
+				smat.albedo_color = Color.WHITE
+				smat.uv1_triplanar = true
+				smat.uv1_scale = Vector3(1.65, 1.65, 1.65)
+			else:
+				smat.albedo_color = Color(str(sk.get("color", "#778995")))
+			smat.metallic = 0.96 if is_gold else (0.78 if (is_mythic or is_legendary) else (0.62 if is_epic else 0.38))
+			smat.roughness = 0.24 if is_gold else (0.30 if (is_mythic or is_legendary) else (0.42 if is_epic else 0.58))
+			if str(sk.get("emissive", "")) != "":
+				smat.emission_enabled = true
+				if st_tex != null and (is_legendary or is_mythic or is_epic):
+					smat.emission_texture = st_tex
+					smat.emission = Color.WHITE.lerp(Color(str(sk["emissive"])), 0.35)
+				else:
+					smat.emission = Color(str(sk["emissive"]))
+				smat.emission_energy_multiplier = 0.42 if is_mythic else (0.24 if is_legendary else (0.12 if is_epic else 0.06))
 		for m in meshes:
+			var mname := m.name.to_lower()
+			if mname == "sight_holo" or mname == "holo_glass" or mname == "magnifier" or mname == "mag_lens":
+				m.visible = false
+				continue
 			if not m.visible or m.mesh == null:
 				continue
+			var is_hw := ("sight_" in mname) or ("bolt" in mname) or ("charging" in mname) or ("trigger" in mname) or ("selector" in mname) or ("mag" in mname) or ("shell" in mname)
 			for s in m.mesh.get_surface_count():
 				var orig := m.mesh.surface_get_material(s)
 				var oname := str(orig.resource_name).to_lower() if orig else ""
-				if not ("glass" in oname) and not ("lens" in oname) and not ("optic" in oname):
-					m.set_surface_override_material(s, pmat)
+				if ("glass" in oname) or ("lens" in oname):
+					continue
+				var is_accent := is_hw or ("black" in oname) or ("rubber" in oname) or ("grip" in oname) or ("optic" in oname) or ("steel" in oname) or ("brass" in oname) or ("red" in oname)
+				m.set_surface_override_material(s, pmat if (smat == null or is_accent) else smat)
 		return
 	if use_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")):
 		return
@@ -292,7 +332,7 @@ static func populate_weapon_node(holder: Node3D, weapon_id: String, skin_id: Str
 				var is_legendary := (rar == "LENDÁRIA")
 				var is_epic := (rar == "ÉPICA")
 				var is_gold := (skin_id == "gold")
-				var is_wood_or_grip := ("wood" in orig_name) or ("brown" in orig_name) or ("grip" in orig_name)
+				var is_wood_or_grip := ("wood" in orig_name) or ("brown" in orig_name) or ("grip" in orig_name) or ("rubber" in orig_name) or ("optic" in orig_name) or ("scope" in orig_name) or ("rail" in orig_name)
 				if s == 0 or not is_wood_or_grip:
 					var primary := (s == 0)
 					if skin_tex:
