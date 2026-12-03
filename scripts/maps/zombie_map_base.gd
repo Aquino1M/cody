@@ -2763,6 +2763,7 @@ func _setup_aaa_horror_details() -> void:
 	# Pooled single-draw-call floating dust motes centered around player
 	var gq := int(GameData.save_data.get("graphics_quality", 1))
 	_dust_mm = MultiMeshInstance3D.new()
+	_dust_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.instance_count = 44

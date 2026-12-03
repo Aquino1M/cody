@@ -201,6 +201,7 @@ func _build_stage() -> void:
 	# Subtle Floating Studio Dust MultiMesh (Desktop only — zero overhead on WebGL2)
 	if not is_web:
 		_dust_mm = MultiMeshInstance3D.new()
+		_dust_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		var d_mm := MultiMesh.new()
 		d_mm.transform_format = MultiMesh.TRANSFORM_3D
 		d_mm.instance_count = 20

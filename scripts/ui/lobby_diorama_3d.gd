@@ -499,6 +499,7 @@ func _find_skeleton(n: Node) -> Skeleton3D:
 
 func _build_embers_field() -> void:
 	_embers_mm = MultiMeshInstance3D.new()
+	_embers_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.instance_count = 36
