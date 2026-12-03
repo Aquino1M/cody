@@ -232,6 +232,8 @@ func _build_map_environment() -> void:
 				if absf(cpos.x - wp.x) < 0.8 and absf(cpos.z - wp.z) < 1.2:
 					skip_win = true
 					break
+		if absf(cpos.x - 15.25) < 0.35 and absf(cpos.z + 22.33) < 0.35:
+			continue
 		if skip_win:
 			continue
 		_add_depot_collider(
