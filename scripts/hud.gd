@@ -108,6 +108,9 @@ var _round_banner_rule: ColorRect = null
 var _next_wave_box: VBoxContainer = null
 var _next_wave_num: Label = null
 var _intermission_active: bool = false
+var _defense_wheel: Control = null
+var _defense_wheel_open: bool = false
+var _defense_place_hint: Label = null
 
 var _revive_lbl: Label = null
 var _revive_bar: ProgressBar = null
@@ -912,6 +915,7 @@ func _setup_round_cluster() -> void:
 	_next_wave_num.add_theme_constant_override("shadow_offset_x", 2)
 	_next_wave_num.add_theme_constant_override("shadow_offset_y", 3)
 	_next_wave_box.add_child(_next_wave_num)
+	_build_duskline_defense_wheel()
 
 func _setup_weapon_cluster() -> void:
 	if is_instance_valid(bottom_right_corner):
@@ -1478,6 +1482,8 @@ func bind_to(world: Node, player: Node) -> void:
 	world.round_changed.connect(_on_round_changed)
 	if world.has_signal("wave_intermission"):
 		world.wave_intermission.connect(_on_wave_intermission)
+	if world.has_signal("defense_wheel_requested"):
+		world.defense_wheel_requested.connect(_toggle_defense_wheel)
 	world.powerup_changed.connect(_on_powerups)
 	if world.has_signal("nuke_triggered"):
 		world.nuke_triggered.connect(_on_nuke)
@@ -1587,6 +1593,8 @@ func _update_timers_and_vfx(dt: float) -> void:
 	if _nuke_alpha > 0.0 and is_instance_valid(_nuke_flash):
 		_nuke_alpha = maxf(0.0, _nuke_alpha - dt * 1.45)
 		_nuke_flash.color = Color(1.0, 0.98, 0.85, _nuke_alpha)
+	if is_instance_valid(_defense_place_hint) and is_instance_valid(_world_ref) and _world_ref.has_method("is_placing_defense"):
+		_defense_place_hint.visible = _world_ref.is_placing_defense()
 	if not _intermission_active and _round_banner_timer > 0.0 and is_instance_valid(_round_banner_panel):
 		_round_banner_timer -= dt
 		_round_banner_panel.modulate.a = clampf(_round_banner_timer * 1.15, 0.0, 1.0)
@@ -1951,6 +1959,133 @@ func _refresh_player(player: Node) -> void:
 	if icon_key != _last_icon_key:
 		_last_icon_key = icon_key
 		Preview3DService.bind_weapon_3d(weapon_icon, wep_id, skin_id)
+
+func _build_duskline_defense_wheel() -> void:
+	_defense_wheel = Control.new()
+	_defense_wheel.name = "DusklineDefenseWheel"
+	_defense_wheel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_defense_wheel.visible = false
+	add_child(_defense_wheel)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.05, 0.07, 0.62)
+	_defense_wheel.add_child(dim)
+	var center := PanelContainer.new()
+	center.anchor_left = 0.5
+	center.anchor_right = 0.5
+	center.anchor_top = 0.5
+	center.anchor_bottom = 0.5
+	center.offset_left = -260.0
+	center.offset_right = 260.0
+	center.offset_top = -190.0
+	center.offset_bottom = 190.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.07, 0.10, 0.92)
+	sb.border_color = Color("#38e8ff")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	center.add_theme_stylebox_override("panel", sb)
+	_defense_wheel.add_child(center)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	center.add_child(vb)
+	var ttl := Label.new()
+	ttl.text = "D E F E S A S   T Á T I C A S"
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl.add_theme_font_size_override("font_size", 24)
+	ttl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	vb.add_child(ttl)
+	var sub := Label.new()
+	sub.text = "COMPRE E POSICIONE NO CHÃO COM HOLOGRAMA (MÁX. 3 ATIVAS)"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 11)
+	sub.add_theme_color_override("font_color", Color("#38e8ff"))
+	vb.add_child(sub)
+	for opt in [
+		{"key": "1", "id": "sentry", "label": "[1]  TORRETA SENTINELA MK I  •  $ 1.400", "desc": "Metralhadora automática ciano — caça zumbis à vista (90s)", "col": Color("#38e8ff")},
+		{"key": "2", "id": "launcher", "label": "[2]  LANÇADOR DE MÍSSEIS MK I  •  $ 3.000", "desc": "Foguetes explosivos automáticos — limpa hordas em área (90s)", "col": Color("#fb923c")},
+		{"key": "3", "id": "repair", "label": "[3]  REPARAR TODAS AS DEFESAS  •  $ 500", "desc": "Restaura +60s em todas as torretas e lançadores ativos", "col": Color("#4ade80")},
+	]:
+		var btn := Button.new()
+		btn.text = "%s\n%s" % [opt["label"], opt["desc"]]
+		btn.custom_minimum_size = Vector2(0, 64)
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.08, 0.11, 0.16, 0.92)
+		bsb.border_color = opt["col"]
+		bsb.set_border_width_all(1)
+		bsb.set_corner_radius_all(8)
+		btn.add_theme_stylebox_override("normal", bsb)
+		btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+		var oid := str(opt["id"])
+		btn.pressed.connect(func(): _pick_defense_option(oid))
+		vb.add_child(btn)
+	var foot := Label.new()
+	foot.text = "[1-3] ESCOLHER   •   [CLIQUE ESQ] POSICIONAR   •   [ESC] FECHAR"
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.add_theme_font_size_override("font_size", 11)
+	foot.add_theme_color_override("font_color", Color("#94A3B8"))
+	vb.add_child(foot)
+
+	_defense_place_hint = Label.new()
+	_defense_place_hint.text = "[CLIQUE ESQ] POSICIONAR NO CHÃO   •   [R] GIRAR   •   [CLIQUE DIR / ESC] CANCELAR"
+	_defense_place_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_defense_place_hint.anchor_left = 0.5
+	_defense_place_hint.anchor_right = 0.5
+	_defense_place_hint.anchor_top = 0.78
+	_defense_place_hint.anchor_bottom = 0.78
+	_defense_place_hint.offset_left = -360.0
+	_defense_place_hint.offset_right = 360.0
+	_defense_place_hint.offset_top = -14.0
+	_defense_place_hint.offset_bottom = 18.0
+	_defense_place_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_defense_place_hint.add_theme_font_size_override("font_size", 14)
+	_defense_place_hint.add_theme_color_override("font_color", Color("#38e8ff"))
+	_defense_place_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.92))
+	_defense_place_hint.add_theme_constant_override("shadow_offset_x", 1)
+	_defense_place_hint.add_theme_constant_override("shadow_offset_y", 2)
+	_defense_place_hint.visible = false
+	add_child(_defense_place_hint)
+
+func _toggle_defense_wheel() -> void:
+	if not is_instance_valid(_defense_wheel):
+		return
+	_defense_wheel_open = not _defense_wheel_open
+	_defense_wheel.visible = _defense_wheel_open
+	if DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if _defense_wheel_open else Input.MOUSE_MODE_CAPTURED)
+
+func _pick_defense_option(opt_id: String) -> void:
+	_defense_wheel_open = false
+	if is_instance_valid(_defense_wheel):
+		_defense_wheel.visible = false
+	if DisplayServer.get_name() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	if not is_instance_valid(_world_ref) or not is_instance_valid(_player_ref):
+		return
+	if opt_id == "repair" and _world_ref.has_method("repair_all_defenses"):
+		_world_ref.repair_all_defenses(_player_ref)
+	elif _world_ref.has_method("start_defense_placement"):
+		_world_ref.start_defense_placement(opt_id, _player_ref)
+
+func _input(event: InputEvent) -> void:
+	if _defense_wheel_open and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_1:
+			_pick_defense_option("sentry")
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_2:
+			_pick_defense_option("launcher")
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_3:
+			_pick_defense_option("repair")
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_ESCAPE or kc == KEY_4:
+			_toggle_defense_wheel()
+			get_viewport().set_input_as_handled()
 
 func _on_wave_intermission(cleared_round: int, sec_left: float) -> void:
 	if not is_instance_valid(_round_banner_panel):

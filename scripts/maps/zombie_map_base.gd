@@ -3,6 +3,7 @@ extends Node3D
 
 signal round_changed(round_num: int, remaining: int, total: int)
 signal wave_intermission(cleared_round: int, seconds_left: float)
+signal defense_wheel_requested()
 signal powerup_changed(active_map: Dictionary)
 signal game_over_triggered(final_round: int, total_kills: int)
 signal nuke_triggered
@@ -75,6 +76,13 @@ var _flicker_lights: Array[Dictionary] = []
 var _explosive_barrels: Array[Dictionary] = []
 var _water_puddles: Array[Dictionary] = []
 var _sentry_turret: Dictionary = {}
+var _deployed_defenses: Array[Dictionary] = []
+var _place_kind: String = ""
+var _place_ghost: Node3D = null
+var _place_valid: bool = false
+var _place_yaw_off: float = 0.0
+var _place_holo_mat: StandardMaterial3D = null
+var _place_cone_mat: StandardMaterial3D = null
 var _dust_mm: MultiMeshInstance3D = null
 var _dust_data: Array[Dictionary] = []
 var _story_beacons: Array[MeshInstance3D] = []
@@ -2336,7 +2344,7 @@ func get_nearest_interactable_prompt(p_pos: Vector3) -> String:
 			var next_plvl := cur_plvl + 1
 			return "[E] PACK-A-PUNCH NV %d • $ %d" % [next_plvl, GameData.PAP_COST * next_plvl]
 		"sentry":
-			return "[E] ATIVAR TORRETA SENTINELA (60s) • $ 2500"
+			return "[E] ESTAÇÃO DE DEFESAS (SENTINELA $1400 • LANÇADOR $3000)"
 		"window":
 			var w: Dictionary = best["ref"]
 			return "[SEGURE E] REPARAR JANELA (%d/4) • +10 PTS" % int(w.get("boards", 0))
@@ -3804,8 +3812,8 @@ func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
 	laser.visible = false
 	head.add_child(laser)
 	root.add_child(head)
-	var lbl := _make_world_label("TORRETA SENTINELA MK I\n[E] ATIVAR • $ 2500", Vector3(0.0, 1.88, 0.0), Color("#38e8ff"))
-	lbl.font_size = 28
+	var lbl := _make_world_label("ESTAÇÃO DE DEFESAS\n[E] SENTINELA $1400 • LANÇADOR $3000", Vector3(0.0, 1.88, 0.0), Color("#38e8ff"))
+	lbl.font_size = 26
 	root.add_child(lbl)
 	interactables_root.add_child(root)
 	_sentry_turret = {
@@ -3813,26 +3821,372 @@ func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
 		"active": false, "timer": 0.0, "fire_cd": 0.0, "owner": null,
 	}
 
-func _activate_sentry_turret(p: CharacterBody3D) -> void:
-	if _sentry_turret.is_empty() or bool(_sentry_turret.get("active", false)):
+func is_placing_defense() -> bool:
+	return _place_kind != "" and is_instance_valid(_place_ghost)
+
+func rotate_defense_placement() -> void:
+	_place_yaw_off = wrapf(_place_yaw_off + PI * 0.25, -PI, PI)
+
+func cancel_defense_placement() -> void:
+	_place_kind = ""
+	if is_instance_valid(_place_ghost):
+		_place_ghost.queue_free()
+	_place_ghost = null
+	_place_valid = false
+
+func get_defense_cost(kind: String) -> int:
+	return 3000 if kind == "launcher" else 1400
+
+func start_defense_placement(kind: String, p: CharacterBody3D) -> void:
+	cancel_defense_placement()
+	if _deployed_defenses.size() >= 3:
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "LIMITE MÁXIMO DE 3 DEFESAS ATIVAS NO MAPA!", Color("#f87171"))
 		return
-	var cost := 2500
+	var cost := get_defense_cost(kind)
 	if GameData.match_points < cost:
 		AudioSynth.play_purchase(false)
-		p.emit_signal("game_message", "DINHEIRO INSUFICIENTE ($ 2500)", Color("#f87171"))
+		p.emit_signal("game_message", "DINHEIRO INSUFICIENTE ($ %d)" % cost, Color("#f87171"))
+		return
+	_place_kind = kind
+	_place_yaw_off = 0.0
+	_place_ghost = _build_defense_unit(kind, true)["node"]
+	add_child(_place_ghost)
+	AudioSynth.play_turret_event("mach_unfold", p.global_position)
+	p.emit_signal("game_message", "POSICIONE NO CHÃO: [CLIQUE ESQ] COLOCAR • [R] GIRAR • [CLIQUE DIR] CANCELAR", Color("#38e8ff"))
+
+func confirm_defense_placement(p: CharacterBody3D) -> void:
+	if not is_placing_defense():
+		return
+	if not _place_valid:
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "LOCAL INVÁLIDO — APONTE PARA O CHÃO LIVRE", Color("#f87171"))
+		return
+	var cost := get_defense_cost(_place_kind)
+	if GameData.match_points < cost:
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "DINHEIRO INSUFICIENTE ($ %d)" % cost, Color("#f87171"))
+		cancel_defense_placement()
 		return
 	GameData.match_points -= cost
-	_sentry_turret["active"] = true
-	_sentry_turret["timer"] = 60.0
-	_sentry_turret["fire_cd"] = 0.25
-	_sentry_turret["owner"] = p
-	var sn: Node3D = _sentry_turret["node"]
+	var d_pos := _place_ghost.global_position
+	var d_yaw := _place_ghost.rotation.y
+	var kind := _place_kind
+	cancel_defense_placement()
+	var unit := _build_defense_unit(kind, false)
+	var unode: Node3D = unit["node"]
+	unode.position = d_pos
+	unode.rotation.y = d_yaw
+	interactables_root.add_child(unode)
+	unit["owner"] = p
+	unit["timer"] = 90.0
+	unit["fire_cd"] = 0.35
+	_deployed_defenses.append(unit)
 	AudioSynth.play_purchase(true)
-	AudioSynth.play_turret_event("mach_wake", sn.global_position)
-	p.emit_signal("game_message", "TORRETA SENTINELA ATIVADA (60s)!", Color("#22c55e"))
+	AudioSynth.play_turret_event("mach_drop", d_pos)
+	AudioSynth.play_turret_event("mach_wake", d_pos)
+	var dname := "LANÇADOR MK I" if kind == "launcher" else "TORRETA SENTINELA MK I"
+	p.emit_signal("game_message", "%s POSICIONADA (90s)!" % dname, Color("#38e8ff") if kind == "sentry" else Color("#fb923c"))
 	p.emit_signal("stats_changed")
 
+func repair_all_defenses(p: CharacterBody3D) -> void:
+	if _deployed_defenses.is_empty():
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "NENHUMA DEFESA POSICIONADA PARA REPARAR", Color("#fbbf24"))
+		return
+	var cost := 500
+	if GameData.match_points < cost:
+		AudioSynth.play_purchase(false)
+		p.emit_signal("game_message", "PRECISA DE $ 500 PARA REPARAR DEFESAS", Color("#f87171"))
+		return
+	GameData.match_points -= cost
+	for d in _deployed_defenses:
+		d["timer"] = minf(120.0, float(d.get("timer", 0.0)) + 60.0)
+	AudioSynth.play_purchase(true)
+	AudioSynth.play_turret_event("mach_lock", p.global_position)
+	p.emit_signal("game_message", "TODAS AS DEFESAS REPARADAS (+60s)!", Color("#22c55e"))
+	p.emit_signal("stats_changed")
+
+func _build_defense_unit(kind: String, is_holo: bool) -> Dictionary:
+	var root := Node3D.new()
+	root.name = ("Holo_" if is_holo else "Def_") + kind
+	var is_launcher := (kind == "launcher")
+	var accent_col := Color("#fb923c") if is_launcher else Color("#38e8ff")
+	var base_mat: StandardMaterial3D
+	var trim_mat: StandardMaterial3D
+	var led_mat: StandardMaterial3D
+	if is_holo:
+		_place_holo_mat = StandardMaterial3D.new()
+		_place_holo_mat.albedo_color = Color(0.22, 0.90, 1.0, 0.42)
+		_place_holo_mat.emission_enabled = true
+		_place_holo_mat.emission = Color("#38e8ff")
+		_place_holo_mat.emission_energy_multiplier = 1.8
+		_place_holo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_place_holo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		base_mat = _place_holo_mat
+		trim_mat = _place_holo_mat
+		led_mat = _place_holo_mat
+	else:
+		base_mat = _make_dusk_machine_mat(Color("#222a34"), 0.78, 0.38)
+		trim_mat = _make_dusk_machine_mat(Color("#364150"), 0.85, 0.32)
+		led_mat = StandardMaterial3D.new()
+		led_mat.albedo_color = accent_col
+		led_mat.emission_enabled = true
+		led_mat.emission = accent_col
+		led_mat.emission_energy_multiplier = 3.2
+		led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for li in 3:
+		var ang := float(li) * (TAU / 3.0) + PI / 6.0
+		var lp := Node3D.new()
+		lp.rotation.y = ang
+		root.add_child(lp)
+		var leg := MeshInstance3D.new()
+		var lbm := BoxMesh.new()
+		lbm.size = Vector3(0.08, 0.08, 0.68)
+		leg.mesh = lbm
+		leg.material_override = base_mat
+		leg.position = Vector3(0.0, 0.18, 0.32)
+		leg.rotation_degrees.x = 28.0
+		leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lp.add_child(leg)
+		var pad := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.085
+		pcm.bottom_radius = 0.11
+		pcm.height = 0.04
+		pcm.radial_segments = 10
+		pad.mesh = pcm
+		pad.material_override = trim_mat
+		pad.position = Vector3(0.0, 0.02, 0.58)
+		pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lp.add_child(pad)
+
+	var col := MeshInstance3D.new()
+	var ccm := CylinderMesh.new()
+	ccm.top_radius = 0.11
+	ccm.bottom_radius = 0.19
+	ccm.height = 0.74
+	ccm.radial_segments = 12
+	col.mesh = ccm
+	col.material_override = base_mat
+	col.position.y = 0.56
+	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(col)
+	for ring_spec in [[0.30, 0.205], [0.58, 0.16], [0.94, 0.225]]:
+		var rmi := MeshInstance3D.new()
+		var rtm := TorusMesh.new()
+		rtm.inner_radius = float(ring_spec[1]) - 0.020
+		rtm.outer_radius = float(ring_spec[1])
+		rtm.rings = 14
+		rtm.ring_segments = 8
+		rmi.mesh = rtm
+		rmi.material_override = led_mat
+		rmi.position.y = float(ring_spec[0])
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(rmi)
+
+	var head := Node3D.new()
+	head.position = Vector3(0.0, 1.12, 0.0)
+	var body_mi := MeshInstance3D.new()
+	var bbm := BoxMesh.new()
+	bbm.size = Vector3(0.46, 0.30, 0.54)
+	body_mi.mesh = bbm
+	body_mi.material_override = base_mat
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(body_mi)
+	if is_launcher:
+		for px in [-0.30, 0.30]:
+			var pod := MeshInstance3D.new()
+			var pbm := BoxMesh.new()
+			pbm.size = Vector3(0.20, 0.24, 0.52)
+			pod.mesh = pbm
+			pod.material_override = trim_mat
+			pod.position = Vector3(px, 0.04, -0.06)
+			pod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.add_child(pod)
+			var face := MeshInstance3D.new()
+			var fbm := BoxMesh.new()
+			fbm.size = Vector3(0.14, 0.16, 0.04)
+			face.mesh = fbm
+			face.material_override = led_mat
+			face.position = Vector3(px, 0.04, -0.33)
+			face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.add_child(face)
+	else:
+		for bx in [-0.09, 0.09]:
+			var bar := MeshInstance3D.new()
+			var bcy := CylinderMesh.new()
+			bcy.top_radius = 0.026
+			bcy.bottom_radius = 0.032
+			bcy.height = 0.70
+			bcy.radial_segments = 10
+			bar.mesh = bcy
+			bar.material_override = trim_mat
+			bar.rotation_degrees.x = 90.0
+			bar.position = Vector3(bx, -0.02, -0.50)
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.add_child(bar)
+	var laser := MeshInstance3D.new()
+	var lbm := BoxMesh.new()
+	lbm.size = Vector3(0.024, 0.024, 1.0)
+	laser.mesh = lbm
+	laser.material_override = led_mat
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.visible = false
+	head.add_child(laser)
+	root.add_child(head)
+
+	if is_holo:
+		# Duskline base ring + 100-degree cyan firing-arc floor fan
+		var ring_mi := MeshInstance3D.new()
+		var ring_tm := TorusMesh.new()
+		ring_tm.inner_radius = 0.64
+		ring_tm.outer_radius = 0.69
+		ring_tm.rings = 24
+		ring_tm.ring_segments = 6
+		ring_mi.mesh = ring_tm
+		ring_mi.material_override = _place_holo_mat
+		ring_mi.position.y = 0.04
+		ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ring_mi)
+		_place_cone_mat = StandardMaterial3D.new()
+		_place_cone_mat.albedo_color = Color(0.18, 0.85, 1.0, 0.22)
+		_place_cone_mat.emission_enabled = true
+		_place_cone_mat.emission = Color("#38e8ff")
+		_place_cone_mat.emission_energy_multiplier = 1.1
+		_place_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_place_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_place_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var arc_r := 7.5
+		var segs := 14
+		var half_a := deg_to_rad(52.0)
+		for si in segs:
+			var a0 := lerpf(-half_a, half_a, float(si) / float(segs))
+			var a1 := lerpf(-half_a, half_a, float(si + 1) / float(segs))
+			st.add_vertex(Vector3(0.0, 0.04, 0.0))
+			st.add_vertex(Vector3(sin(a0) * arc_r, 0.04, -cos(a0) * arc_r))
+			st.add_vertex(Vector3(sin(a1) * arc_r, 0.04, -cos(a1) * arc_r))
+		var fan_mi := MeshInstance3D.new()
+		fan_mi.mesh = st.commit()
+		fan_mi.material_override = _place_cone_mat
+		fan_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(fan_mi)
+		return {"node": root, "kind": kind}
+
+	var lbl := _make_world_label("%s\n90s" % ("LANÇADOR MK I" if is_launcher else "SENTINELA MK I"), Vector3(0.0, 1.85, 0.0), accent_col)
+	lbl.font_size = 24
+	root.add_child(lbl)
+	return {"node": root, "head": head, "laser": laser, "label": lbl, "kind": kind, "timer": 90.0, "fire_cd": 0.35, "owner": null}
+
+func _update_defense_placement() -> void:
+	if not is_placing_defense() or not is_instance_valid(player) or not is_instance_valid(player.camera):
+		return
+	var cam: Camera3D = player.camera as Camera3D
+	if cam == null:
+		return
+	var orig: Vector3 = cam.global_position
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	var space := get_world_3d().direct_space_state
+	var hit_pos := player.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * 3.5
+	hit_pos.y = player.global_position.y
+	var ok := false
+	if space != null:
+		var q := PhysicsRayQueryParameters3D.create(orig, orig + fwd * 10.0, 1, [player.get_rid()])
+		var h := space.intersect_ray(q)
+		if not h.is_empty():
+			var hp: Vector3 = h["position"]
+			var hn: Vector3 = h["normal"]
+			if hn.y > 0.72 and hp.distance_to(player.global_position) >= 1.6 and hp.distance_to(player.global_position) <= 9.5:
+				hit_pos = hp
+				ok = true
+	_place_valid = ok
+	_place_ghost.global_position = hit_pos
+	_place_ghost.rotation.y = float(player.yaw) + _place_yaw_off
+	if _place_holo_mat != null:
+		var hc := Color("#38e8ff") if ok else Color("#ef4444")
+		_place_holo_mat.albedo_color = Color(hc.r, hc.g, hc.b, 0.42)
+		_place_holo_mat.emission = hc
+	if _place_cone_mat != null:
+		var cc := Color("#38e8ff") if ok else Color("#ef4444")
+		_place_cone_mat.albedo_color = Color(cc.r, cc.g, cc.b, 0.22)
+		_place_cone_mat.emission = cc
+
+func _activate_sentry_turret(_p: CharacterBody3D) -> void:
+	emit_signal("defense_wheel_requested")
+
 func _update_sentry_turret(dt: float) -> void:
+	_update_defense_placement()
+	var di := _deployed_defenses.size() - 1
+	while di >= 0:
+		var d: Dictionary = _deployed_defenses[di]
+		var sn: Node3D = d.get("node", null)
+		var head: Node3D = d.get("head", null)
+		var laser: MeshInstance3D = d.get("laser", null)
+		var lbl: Label3D = d.get("label", null)
+		if not is_instance_valid(sn) or not is_instance_valid(head):
+			_deployed_defenses.remove_at(di)
+			di -= 1
+			continue
+		d["timer"] = float(d["timer"]) - dt
+		if float(d["timer"]) <= 0.0:
+			AudioSynth.play_turret_event("mach_die", sn.global_position)
+			sn.queue_free()
+			_deployed_defenses.remove_at(di)
+			di -= 1
+			continue
+		var is_l := str(d.get("kind", "sentry")) == "launcher"
+		if is_instance_valid(lbl):
+			lbl.text = "%s\n%ds" % ["LANÇADOR MK I" if is_l else "SENTINELA MK I", int(ceil(float(d["timer"])))]
+		var best_z: CharacterBody3D = null
+		var best_d := 30.0 if is_l else 26.0
+		var hpos := head.global_position
+		for z in zombies_root.get_children():
+			if is_instance_valid(z) and z is CharacterBody3D and not (z.has_method("is_dead") and z.is_dead()):
+				var zd := hpos.distance_to((z as Node3D).global_position + Vector3(0.0, 1.1, 0.0))
+				if zd < best_d:
+					best_d = zd
+					best_z = z as CharacterBody3D
+		if best_z != null:
+			var tpos := best_z.global_position + Vector3(0.0, 1.15, 0.0)
+			var to_t := tpos - hpos
+			var target_yaw := atan2(-to_t.x, -to_t.z) - sn.rotation.y
+			head.rotation.y = lerp_angle(head.rotation.y, target_yaw, clampf(dt * 12.0, 0.0, 1.0))
+			if is_instance_valid(laser):
+				laser.visible = true
+				laser.position = Vector3(0.0, 0.0, -best_d * 0.5)
+				laser.scale = Vector3(1.0, 1.0, best_d)
+			d["fire_cd"] = float(d["fire_cd"]) - dt
+			if float(d["fire_cd"]) <= 0.0:
+				var owner_n: Node = d.get("owner", player)
+				if is_l:
+					d["fire_cd"] = 1.35
+					AudioSynth.play_explosion()
+					trigger_explosion(tpos, 4.2, 185.0, owner_n)
+				else:
+					d["fire_cd"] = 0.125
+					AudioSynth.play_turret_fire(hpos)
+					var dmg := 999999.0 if float(active_powerups.get("insta_kill", 0.0)) > 0.0 else 52.0
+					var killed: bool = best_z.apply_damage(dmg, false, "normal", owner_n, "rifle")
+					if NetService.is_multiplayer_match() and not NetService.is_host():
+						NetService.send_ws({
+							"op": "hit_zombie",
+							"user": MarketService.get_username(),
+							"z_idx": int(best_z.get_meta("net_id", -1)),
+							"dmg": dmg,
+							"is_head": false,
+							"effect": "normal",
+							"wep_id": "rifle",
+						})
+					if is_instance_valid(owner_n) and owner_n.has_method("award_combat_event"):
+						owner_n.award_combat_event(int(round(dmg)), killed, false, "rifle", tpos, true)
+		else:
+			head.rotation.y += dt * 0.85
+			if is_instance_valid(laser):
+				laser.visible = false
+		di -= 1
 	if _sentry_turret.is_empty() or not bool(_sentry_turret.get("active", false)):
 		return
 	var sn: Node3D = _sentry_turret.get("node", null)

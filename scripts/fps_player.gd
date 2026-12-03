@@ -515,12 +515,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mb := event as InputEventMouseButton
+		if world_ref != null and world_ref.has_method("is_placing_defense") and world_ref.is_placing_defense():
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				world_ref.confirm_defense_placement(self)
+				get_viewport().set_input_as_handled()
+				return
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
+				world_ref.cancel_defense_placement()
+				get_viewport().set_input_as_handled()
+				return
 		if (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN) and _swap_cooldown <= 0.0:
 			_swap_cooldown = 0.14
 			swap_weapon(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 		return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var ek := event as InputEventKey
+		if world_ref != null and world_ref.has_method("is_placing_defense") and world_ref.is_placing_defense():
+			if ek.keycode == KEY_R:
+				world_ref.rotate_defense_placement()
+				return
+			elif ek.keycode == KEY_ESCAPE:
+				world_ref.cancel_defense_placement()
+				return
+		if ek.keycode == KEY_4:
+			if world_ref != null and world_ref.has_signal("defense_wheel_requested"):
+				world_ref.emit_signal("defense_wheel_requested")
+			return
 		if ek.keycode == KEY_1:
 			equip_slot(0)
 			return
@@ -863,8 +883,9 @@ func _physics_process(delta: float) -> void:
 	# 4-Stage Procedural Reload & Realistic Trigger Firing (Semi-Auto vs Full-Auto)
 	_update_reload(dt)
 	fire_cooldown = maxf(0.0, fire_cooldown - dt)
+	var is_placing_def: bool = bool(world_ref != null and world_ref.has_method("is_placing_defense") and world_ref.is_placing_defense())
 	var is_semi_auto := (cur_w_type == "pistol" or cur_w_type == "sniper" or current_weapon == "shotgun" or current_weapon == "tacticalShotgun" or current_weapon == "spas12" or current_weapon == "ray_blaster")
-	var want_shoot := Input.is_action_just_pressed("shoot") if is_semi_auto else shoot_held
+	var want_shoot: bool = (not is_placing_def) and (Input.is_action_just_pressed("shoot") if is_semi_auto else shoot_held)
 	if want_shoot and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		try_shoot()
 
