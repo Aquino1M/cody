@@ -1053,13 +1053,43 @@ func _setup_zombies_systems(target_map_id: String) -> void:
 		var bkey := "body_" + neon_key
 		if not _shared_perk_neon.has(bkey):
 			var bmat := StandardMaterial3D.new()
-			bmat.albedo_color = Color("#1e293b").lerp(pk_col, 0.46)
-			bmat.metallic = 0.20
-			bmat.roughness = 0.46
+			bmat.albedo_color = Color("#1e2630").lerp(pk_col, 0.52)
+			var p_alb := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/albedo.webp")
+			if p_alb is Texture2D:
+				bmat.albedo_texture = p_alb
+				bmat.uv1_triplanar = true
+				bmat.uv1_world_triplanar = true
+				bmat.uv1_scale = Vector3(0.75, 0.75, 0.75)
+			var p_nrm := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/normal.webp")
+			if p_nrm is Texture2D:
+				bmat.normal_enabled = true
+				bmat.normal_texture = p_nrm
+				bmat.normal_scale = 0.85
+			var p_arm := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/arm.webp")
+			if p_arm is Texture2D:
+				bmat.ao_enabled = true
+				bmat.ao_texture = p_arm
+				bmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				bmat.roughness_texture = p_arm
+				bmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				bmat.metallic_texture = p_arm
+				bmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			bmat.metallic = 0.48
+			bmat.roughness = 0.62
 			_shared_perk_neon[bkey] = bmat
 		var pk_body := _add_solid_box("Perk_" + id, Vector3(0, 1.25, 0), Vector3(1.3, 2.5, 1.1), _shared_perk_neon[bkey], pk_node)
 		for ch in pk_body.get_children():
 			if ch is MeshInstance3D: ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pk_trim_mat := _make_dusk_machine_mat(Color("#1f2733"), 0.72, 0.44)
+		for trim_spec in [[Vector3(0.0, 0.10, 0.0), Vector3(1.42, 0.20, 1.22)], [Vector3(0.0, 2.54, 0.0), Vector3(1.38, 0.14, 1.18)]]:
+			var tmi := MeshInstance3D.new()
+			var tbm := BoxMesh.new()
+			tbm.size = trim_spec[1]
+			tmi.mesh = tbm
+			tmi.material_override = pk_trim_mat
+			tmi.position = trim_spec[0]
+			tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pk_node.add_child(tmi)
 		if not _shared_perk_neon.has(neon_key):
 			var nmat := StandardMaterial3D.new()
 			nmat.albedo_color = pk["color"]
@@ -1232,8 +1262,8 @@ func _verify_map_machines_present() -> void:
 		print("[MAP_MACHINES %s] OK | CaixaMisteriosa=%s | PackAPunch=%s" % [map_id, str(mystery_box_node.global_position), str(pap_node.global_position)])
 
 func _build_pack_a_punch_visuals(pap_root: Node3D) -> void:
-	var body_mat := _make_tac_mat("res://assets/textures/tactical/metal.png", Color("#263042"), Vector3(0.5, 0.5, 0.5), 0.44, 0.55)
-	var trim_mat := _make_tac_mat("res://assets/textures/tactical/metal.png", Color("#475569"), Vector3(0.5, 0.5, 0.5), 0.36, 0.72)
+	var body_mat := _make_dusk_machine_mat(Color("#252d3a"), 0.72, 0.48)
+	var trim_mat := _make_dusk_machine_mat(Color("#3a4658"), 0.82, 0.36)
 	var slot_mat := StandardMaterial3D.new()
 	slot_mat.albedo_color = Color("#0b0f19")
 	slot_mat.roughness = 0.75
@@ -3566,59 +3596,197 @@ func _respawn_explosive_barrels() -> void:
 			if is_instance_valid(ar):
 				ar.collision_layer = 8
 
+func _make_dusk_machine_mat(tint: Color, metal: float = 0.74, rough: float = 0.42) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.metallic = metal
+	m.roughness = rough
+	var alb := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/albedo.webp")
+	if alb is Texture2D:
+		m.albedo_texture = alb
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(1.15, 1.15, 1.15)
+	var nrm := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/normal.webp")
+	if nrm is Texture2D:
+		m.normal_enabled = true
+		m.normal_texture = nrm
+		m.normal_scale = 0.90
+	var arm := ResourceLoader.load("res://assets/maps/depot9/tex/rusty_painted_metal/arm.webp")
+	if arm is Texture2D:
+		m.ao_enabled = true
+		m.ao_texture = arm
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		m.roughness_texture = arm
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.metallic_texture = arm
+		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	return m
+
 func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
 	var root := Node3D.new()
 	root.name = "SentryTurretPad"
 	root.position = pos
 	root.rotation.y = yaw
-	var base_mat := StandardMaterial3D.new()
-	base_mat.albedo_color = Color("#1e293b")
-	base_mat.metallic = 0.72
-	base_mat.roughness = 0.36
-	var accent_mat := StandardMaterial3D.new()
-	accent_mat.albedo_color = Color("#f59e0b")
-	accent_mat.emission_enabled = true
-	accent_mat.emission = Color("#f59e0b")
-	accent_mat.emission_energy_multiplier = 2.0
-	var ped := MeshInstance3D.new()
-	var pcm := CylinderMesh.new()
-	pcm.top_radius = 0.24
-	pcm.bottom_radius = 0.42
-	pcm.height = 0.92
-	pcm.radial_segments = 8
-	ped.mesh = pcm
-	ped.material_override = base_mat
-	ped.position.y = 0.46
-	ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ped)
+	var base_mat := _make_dusk_machine_mat(Color("#222a34"), 0.78, 0.38)
+	var trim_mat := _make_dusk_machine_mat(Color("#364150"), 0.85, 0.32)
+	var cyan_mat := StandardMaterial3D.new()
+	cyan_mat.albedo_color = Color("#7ef4ff")
+	cyan_mat.emission_enabled = true
+	cyan_mat.emission = Color("#22d3ee")
+	cyan_mat.emission_energy_multiplier = 3.2
+	cyan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	# Duskline 3-Leg Splayed Tactical Tripod + Rubber Footpads + Clamps
+	for li in 3:
+		var ang := float(li) * (TAU / 3.0) + PI / 6.0
+		var leg_piv := Node3D.new()
+		leg_piv.rotation.y = ang
+		root.add_child(leg_piv)
+		var leg := MeshInstance3D.new()
+		var lbm := BoxMesh.new()
+		lbm.size = Vector3(0.085, 0.085, 0.72)
+		leg.mesh = lbm
+		leg.material_override = base_mat
+		leg.position = Vector3(0.0, 0.19, 0.34)
+		leg.rotation_degrees.x = 28.0
+		leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg_piv.add_child(leg)
+		var clamp_m := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(0.115, 0.11, 0.10)
+		clamp_m.mesh = cbm
+		clamp_m.material_override = trim_mat
+		clamp_m.position = Vector3(0.0, 0.16, 0.42)
+		clamp_m.rotation_degrees.x = 28.0
+		clamp_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg_piv.add_child(clamp_m)
+		var pad := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.09
+		pcm.bottom_radius = 0.115
+		pcm.height = 0.045
+		pcm.radial_segments = 10
+		pad.mesh = pcm
+		pad.material_override = trim_mat
+		pad.position = Vector3(0.0, 0.022, 0.62)
+		pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leg_piv.add_child(pad)
+
+	# Central Armored Pedestal + Telescoping Column + 3 Glowing Cyan LED Rings
+	var hub := MeshInstance3D.new()
+	var hcm := CylinderMesh.new()
+	hcm.top_radius = 0.16
+	hcm.bottom_radius = 0.22
+	hcm.height = 0.38
+	hcm.radial_segments = 12
+	hub.mesh = hcm
+	hub.material_override = base_mat
+	hub.position.y = 0.40
+	hub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(hub)
+	var col := MeshInstance3D.new()
+	var ccm := CylinderMesh.new()
+	ccm.top_radius = 0.105
+	ccm.bottom_radius = 0.125
+	ccm.height = 0.44
+	ccm.radial_segments = 12
+	col.mesh = ccm
+	col.material_override = trim_mat
+	col.position.y = 0.76
+	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(col)
+	for ring_spec in [[0.32, 0.215], [0.58, 0.165], [0.96, 0.235]]:
+		var rmi := MeshInstance3D.new()
+		var rtm := TorusMesh.new()
+		rtm.inner_radius = float(ring_spec[1]) - 0.022
+		rtm.outer_radius = float(ring_spec[1])
+		rtm.rings = 16
+		rtm.ring_segments = 8
+		rmi.mesh = rtm
+		rmi.material_override = cyan_mat
+		rmi.position.y = float(ring_spec[0])
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(rmi)
+
+	# Armored Duskline Swivel Turret Head + 3 Glowing Cyan Rear Cells + Whip Antenna + Twin Barrels
 	var head := Node3D.new()
-	head.position = Vector3(0.0, 1.08, 0.0)
+	head.position = Vector3(0.0, 1.14, 0.0)
 	var body_mi := MeshInstance3D.new()
 	var bbm := BoxMesh.new()
-	bbm.size = Vector3(0.42, 0.28, 0.56)
+	bbm.size = Vector3(0.46, 0.30, 0.56)
 	body_mi.mesh = bbm
 	body_mi.material_override = base_mat
 	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	head.add_child(body_mi)
-	for bx in [-0.11, 0.11]:
+	var top_plate := MeshInstance3D.new()
+	var tpbm := BoxMesh.new()
+	tpbm.size = Vector3(0.40, 0.08, 0.48)
+	top_plate.mesh = tpbm
+	top_plate.material_override = trim_mat
+	top_plate.position = Vector3(0.0, 0.18, -0.02)
+	top_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(top_plate)
+	# 3 Glowing Cyan Power Cells mounted on rear rack
+	for ci in [-1, 0, 1]:
+		var cell_case := MeshInstance3D.new()
+		var ccbm := BoxMesh.new()
+		ccbm.size = Vector3(0.085, 0.22, 0.11)
+		cell_case.mesh = ccbm
+		cell_case.material_override = trim_mat
+		cell_case.position = Vector3(float(ci) * 0.115, 0.02, 0.32)
+		cell_case.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(cell_case)
+		var cell_glow := MeshInstance3D.new()
+		var cgbm := BoxMesh.new()
+		cgbm.size = Vector3(0.055, 0.15, 0.03)
+		cell_glow.mesh = cgbm
+		cell_glow.material_override = cyan_mat
+		cell_glow.position = Vector3(float(ci) * 0.115, 0.00, 0.37)
+		cell_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(cell_glow)
+	# Angled Whip Antenna with Glowing Cyan Beacon Tip
+	var ant := MeshInstance3D.new()
+	var acm := CylinderMesh.new()
+	acm.top_radius = 0.010
+	acm.bottom_radius = 0.018
+	acm.height = 0.62
+	acm.radial_segments = 6
+	ant.mesh = acm
+	ant.material_override = trim_mat
+	ant.position = Vector3(0.22, 0.38, 0.22)
+	ant.rotation_degrees = Vector3(-12.0, 0.0, -14.0)
+	ant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(ant)
+	var ant_tip := MeshInstance3D.new()
+	var asm := SphereMesh.new()
+	asm.radius = 0.028
+	asm.height = 0.056
+	ant_tip.mesh = asm
+	ant_tip.material_override = cyan_mat
+	ant_tip.position = Vector3(0.30, 0.68, 0.28)
+	ant_tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(ant_tip)
+	# Twin Barrels + Muzzle Shroud
+	for bx in [-0.095, 0.095]:
 		var bar := MeshInstance3D.new()
 		var bcy := CylinderMesh.new()
-		bcy.top_radius = 0.032
-		bcy.bottom_radius = 0.038
+		bcy.top_radius = 0.028
+		bcy.bottom_radius = 0.034
 		bcy.height = 0.72
-		bcy.radial_segments = 8
+		bcy.radial_segments = 10
 		bar.mesh = bcy
-		bar.material_override = base_mat
+		bar.material_override = trim_mat
 		bar.rotation_degrees.x = 90.0
-		bar.position = Vector3(bx, 0.0, -0.52)
+		bar.position = Vector3(bx, -0.02, -0.52)
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		head.add_child(bar)
 	var eye := MeshInstance3D.new()
 	var esm := BoxMesh.new()
-	esm.size = Vector3(0.14, 0.08, 0.06)
+	esm.size = Vector3(0.14, 0.07, 0.06)
 	eye.mesh = esm
-	eye.material_override = accent_mat
-	eye.position = Vector3(0.0, 0.12, -0.28)
+	eye.material_override = cyan_mat
+	eye.position = Vector3(0.0, 0.08, -0.29)
 	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	head.add_child(eye)
 	var laser := MeshInstance3D.new()
@@ -3626,9 +3794,9 @@ func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
 	lbm.size = Vector3(0.022, 0.022, 1.0)
 	laser.mesh = lbm
 	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color("#ef4444")
+	lmat.albedo_color = Color("#22d3ee")
 	lmat.emission_enabled = true
-	lmat.emission = Color("#ef4444")
+	lmat.emission = Color("#22d3ee")
 	lmat.emission_energy_multiplier = 3.8
 	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	laser.material_override = lmat
@@ -3636,12 +3804,12 @@ func _setup_sentry_turret_pad(pos: Vector3, yaw: float) -> void:
 	laser.visible = false
 	head.add_child(laser)
 	root.add_child(head)
-	var lbl := _make_world_label("TORRETA SENTINELA\n[E] ATIVAR • $ 2500", Vector3(0.0, 1.72, 0.0), Color("#f59e0b"))
+	var lbl := _make_world_label("TORRETA SENTINELA MK I\n[E] ATIVAR • $ 2500", Vector3(0.0, 1.88, 0.0), Color("#38e8ff"))
 	lbl.font_size = 28
 	root.add_child(lbl)
 	interactables_root.add_child(root)
 	_sentry_turret = {
-		"node": root, "head": head, "laser": laser, "label": lbl, "eye_mat": accent_mat,
+		"node": root, "head": head, "laser": laser, "label": lbl, "eye_mat": cyan_mat,
 		"active": false, "timer": 0.0, "fire_cd": 0.0, "owner": null,
 	}
 
