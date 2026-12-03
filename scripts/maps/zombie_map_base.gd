@@ -3065,6 +3065,9 @@ func _sync_multiplayer(dt: float) -> void:
 				if anim.current_animation != want_anim and anim.has_animation(want_anim):
 					anim.play(want_anim, 0.12)
 				anim.advance(dt)
+			var dsk: Skeleton3D = rp.get("dusk_skel", null)
+			if is_instance_valid(dsk):
+				Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(dsk, spd, spd > 5.4, on_flr, false, is_d, Time.get_ticks_msec() * 0.001)
 			if is_d and not p_downed and is_instance_valid(player) and _dist_xz(player.global_position, n.global_position) < 3.2:
 				any_down_near = str(uname)
 
@@ -3180,6 +3183,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		rp_node.position = pos
 		var body_inst: Node3D = null
 		var anim_p: AnimationPlayer = null
+		var dusk_skel: Skeleton3D = null
 		var wep_mount: Node3D = null
 		if UAL1_AVATAR_SCENE != null:
 			body_inst = UAL1_AVATAR_SCENE.instantiate()
@@ -3196,6 +3200,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 				if dop_sc != null:
 					var dop := dop_sc.instantiate() as Node3D
 					dop.name = "DusklineRemoteOperator"
+					dop.rotation.y = PI
 					var dmat := StandardMaterial3D.new()
 					var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
 					if da is Texture2D:
@@ -3222,17 +3227,20 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 							(dm as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 							(dm as MeshInstance3D).material_override = dmat
 					body_inst.add_child(dop)
+					dusk_skel = _find_skeleton_recursive(dop)
+					if dusk_skel != null:
+						Preview3DService.FPS_SCRIPT.animate_duskline_skeleton(dusk_skel, 0.0, false, true, false, false, 0.0)
 			rp_node.add_child(body_inst)
 			anim_p = body_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
-			var sk := _find_skeleton_recursive(body_inst)
+			var sk := dusk_skel if dusk_skel != null else _find_skeleton_recursive(body_inst)
 			if sk and sk.find_bone("hand_r") >= 0:
 				var att := BoneAttachment3D.new()
 				att.name = "RemoteRightHand"
 				att.bone_name = "hand_r"
 				sk.add_child(att)
 				wep_mount = Node3D.new()
-				wep_mount.position = Vector3(0.0, 0.06, 0.02)
-				wep_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				wep_mount.position = Vector3(0.0, 0.04, 0.02) if dusk_skel != null else Vector3(0.0, 0.06, 0.02)
+				wep_mount.rotation_degrees = Vector3(0.0, 90.0, -90.0) if dusk_skel != null else Vector3(90.0, 0.0, 0.0)
 				att.add_child(wep_mount)
 		if body_inst == null:
 			var body := MeshInstance3D.new()
@@ -3259,7 +3267,7 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		add_child(rp_node)
 		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
-			"node": rp_node, "anim": anim_p, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
+			"node": rp_node, "anim": anim_p, "dusk_skel": dusk_skel, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
 			"target_pos": pos, "target_yaw": yaw,
 			"spd": 0.0, "on_floor": true, "downed": false, "hp": 100, "max_hp": 100, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
 		}

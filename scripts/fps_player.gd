@@ -294,6 +294,8 @@ var third_person: bool = false
 var _tp_body: Node3D = null
 var _tp_name_lbl: Label3D = null
 var _tp_anim: AnimationPlayer = null
+var _tp_dusk_skel: Skeleton3D = null
+var _tp_anim_time: float = 0.0
 var _tp_weapon_mount: Node3D = null
 var _tp_shoot_timer: float = 0.0
 var _tp_hit_timer: float = 0.0
@@ -3349,6 +3351,7 @@ func _build_third_person_body() -> void:
 		if dop_sc != null:
 			var dop := dop_sc.instantiate() as Node3D
 			dop.name = "DusklineOperatorVisual"
+			dop.rotation.y = PI
 			var dmat := StandardMaterial3D.new()
 			var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
 			if da is Texture2D:
@@ -3374,6 +3377,9 @@ func _build_third_person_body() -> void:
 				dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				dm.material_override = dmat
 			_tp_body.add_child(dop)
+			_tp_dusk_skel = _find_skeleton(dop)
+			if _tp_dusk_skel != null:
+				animate_duskline_skeleton(_tp_dusk_skel, 0.0, false, true, false, false, 0.0)
 
 	_tp_anim = _find_anim_player(_tp_body)
 	if _tp_anim:
@@ -3388,15 +3394,15 @@ func _build_third_person_body() -> void:
 			_tp_anim.play("Pistol_Idle")
 			_tp_anim.advance(0.05)
 
-	var sk := _find_skeleton(_tp_body)
+	var sk := _tp_dusk_skel if _tp_dusk_skel != null else _find_skeleton(_tp_body)
 	if sk and sk.find_bone("hand_r") >= 0:
 		var att := BoneAttachment3D.new()
 		att.name = "TpRightHand"
 		att.bone_name = "hand_r"
 		sk.add_child(att)
 		_tp_weapon_mount = Node3D.new()
-		_tp_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
-		_tp_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_tp_weapon_mount.position = Vector3(0.0, 0.04, 0.02) if _tp_dusk_skel != null else Vector3(0.0, 0.06, 0.02)
+		_tp_weapon_mount.rotation_degrees = Vector3(0.0, 90.0, -90.0) if _tp_dusk_skel != null else Vector3(90.0, 0.0, 0.0)
 		att.add_child(_tp_weapon_mount)
 	_tp_name_lbl = Label3D.new()
 	_tp_name_lbl.position = Vector3(0.0, 2.08, 0.0)
@@ -3454,21 +3460,146 @@ func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinti
 				desired = desired.normalized() * maxf(0.45, d - 0.18)
 		camera.position = camera.position.lerp(desired, clampf(dt * 16.0, 0.0, 1.0))
 
-	if _tp_anim == null:
+	if _tp_anim != null:
+		var target := "Pistol_Idle"
+		if _tp_hit_timer > 0.0 and _tp_anim.has_animation("Hit_Chest"):
+			target = "Hit_Chest"
+		elif not is_on_floor() and _tp_anim.has_animation("Jump"):
+			target = "Jump"
+		elif reloading and _tp_anim.has_animation("Pistol_Reload"):
+			target = "Pistol_Reload"
+		elif _tp_shoot_timer > 0.0 and _tp_anim.has_animation("Pistol_Shoot"):
+			target = "Pistol_Shoot"
+		elif sprinting and horiz_speed > 5.4 and _tp_anim.has_animation("Sprint"):
+			target = "Sprint"
+		elif horiz_speed > 0.45 and _tp_anim.has_animation("Jog_Fwd"):
+			target = "Jog_Fwd"
+		if _tp_anim.current_animation != target and _tp_anim.has_animation(target):
+			_tp_anim.play(target, 0.12)
+		_tp_anim.advance(dt)
+
+	if is_instance_valid(_tp_dusk_skel):
+		_tp_anim_time += dt
+		animate_duskline_skeleton(_tp_dusk_skel, horiz_speed, sprinting, is_on_floor(), _crouch_blend > 0.35 or _slide_timer > 0.0, downed, _tp_anim_time, _tp_shoot_timer)
+
+static func _pose_dusk_bone(sk: Skeleton3D, bname: String, q_char: Quaternion) -> void:
+	var idx := sk.find_bone(bname)
+	if idx < 0:
 		return
-	var target := "Pistol_Idle"
-	if _tp_hit_timer > 0.0 and _tp_anim.has_animation("Hit_Chest"):
-		target = "Hit_Chest"
-	elif not is_on_floor() and _tp_anim.has_animation("Jump"):
-		target = "Jump"
-	elif reloading and _tp_anim.has_animation("Pistol_Reload"):
-		target = "Pistol_Reload"
-	elif _tp_shoot_timer > 0.0 and _tp_anim.has_animation("Pistol_Shoot"):
-		target = "Pistol_Shoot"
-	elif sprinting and horiz_speed > 5.4 and _tp_anim.has_animation("Sprint"):
-		target = "Sprint"
-	elif horiz_speed > 0.45 and _tp_anim.has_animation("Jog_Fwd"):
-		target = "Jog_Fwd"
-	if _tp_anim.current_animation != target and _tp_anim.has_animation(target):
-		_tp_anim.play(target, 0.12)
-	_tp_anim.advance(dt)
+	var p_idx := sk.get_bone_parent(idx)
+	var p_rest := sk.get_bone_global_rest(p_idx).basis.get_rotation_quaternion() if p_idx >= 0 else Quaternion.IDENTITY
+	var b_rest := sk.get_bone_rest(idx).basis.get_rotation_quaternion()
+	sk.set_bone_pose_rotation(idx, (p_rest.inverse() * q_char * p_rest * b_rest).normalized())
+
+static func _q_xyz(rx: float, ry: float, rz: float) -> Quaternion:
+	return Quaternion(Vector3.UP, ry) * Quaternion(Vector3.RIGHT, rx) * Quaternion(Vector3.BACK, rz)
+
+static func animate_duskline_skeleton(sk: Skeleton3D, horiz_speed: float, sprinting: bool, on_floor: bool, crouched: bool, downed_st: bool, anim_t: float, shoot_t: float = 0.0) -> void:
+	if not is_instance_valid(sk):
+		return
+	var moving := on_floor and horiz_speed > 0.35 and not downed_st
+	var run_blend := clampf((horiz_speed - 0.35) / 5.2, 0.0, 1.0) if moving else 0.0
+	var spr_m := 1.0 if (moving and sprinting and horiz_speed > 5.0) else 0.0
+	var freq := lerpf(7.8, 11.4, spr_m)
+	var phase := anim_t * freq
+	var s := sin(phase)
+	var c := cos(phase)
+	var breath := sin(anim_t * 2.1)
+	var kick := clampf(shoot_t * 6.5, 0.0, 1.0)
+
+	# Pelvis root height + hip bob/twist
+	var pel_idx := sk.find_bone("pelvis")
+	if pel_idx >= 0:
+		var pel_rest_p := sk.get_bone_rest(pel_idx).origin
+		var p_idx := sk.get_bone_parent(pel_idx)
+		var p_rest_b := sk.get_bone_global_rest(p_idx).basis if p_idx >= 0 else Basis.IDENTITY
+		var y_off := 0.0
+		if downed_st:
+			y_off = -0.68
+		elif not on_floor:
+			y_off = 0.06
+		elif crouched:
+			y_off = -0.34 + absf(s) * 0.025 * run_blend
+		elif moving:
+			y_off = (absf(s) * 0.055 - 0.022) * lerpf(0.75, 1.25, spr_m) * run_blend
+		else:
+			y_off = breath * 0.008
+		sk.set_bone_pose_position(pel_idx, pel_rest_p + p_rest_b.inverse() * Vector3(0.0, y_off, 0.0))
+
+	if downed_st:
+		_pose_dusk_bone(sk, "pelvis", _q_xyz(1.18, 0.0, 0.0))
+		_pose_dusk_bone(sk, "spine_01", _q_xyz(-0.22, 0.0, 0.0))
+		_pose_dusk_bone(sk, "spine_02", _q_xyz(-0.18, 0.0, 0.0))
+		_pose_dusk_bone(sk, "spine_03", _q_xyz(-0.15, 0.0, 0.0))
+		_pose_dusk_bone(sk, "head", _q_xyz(-0.35, sin(anim_t * 1.4) * 0.14, 0.0))
+		_pose_dusk_bone(sk, "thigh_l", _q_xyz(0.35, 0.0, 0.12))
+		_pose_dusk_bone(sk, "calf_l", _q_xyz(-0.55, 0.0, 0.0))
+		_pose_dusk_bone(sk, "thigh_r", _q_xyz(0.22, 0.0, -0.14))
+		_pose_dusk_bone(sk, "calf_r", _q_xyz(-0.35, 0.0, 0.0))
+		_pose_dusk_bone(sk, "upperarm_l", _q_xyz(0.55, 0.0, 0.55))
+		_pose_dusk_bone(sk, "lowerarm_l", _q_xyz(0.45, -0.35, 0.0))
+		_pose_dusk_bone(sk, "upperarm_r", _q_xyz(0.55, 0.0, -0.55))
+		_pose_dusk_bone(sk, "lowerarm_r", _q_xyz(0.45, 0.35, 0.0))
+		return
+
+	# Pelvis & Spine lean + counter-twist
+	var pel_yaw := s * (0.09 if spr_m > 0.5 else 0.06) * run_blend
+	var torso_lean := -0.26 if crouched else (-lerpf(0.08, 0.24, spr_m) * run_blend - (0.14 if not on_floor else 0.02))
+	_pose_dusk_bone(sk, "pelvis", _q_xyz(torso_lean * 0.22, pel_yaw, -s * 0.03 * run_blend))
+	_pose_dusk_bone(sk, "spine_01", _q_xyz(torso_lean * 0.36 + breath * 0.014, -pel_yaw * 0.55, 0.0))
+	_pose_dusk_bone(sk, "spine_02", _q_xyz(torso_lean * 0.30 + breath * 0.016, -pel_yaw * 0.45, 0.0))
+	_pose_dusk_bone(sk, "spine_03", _q_xyz(torso_lean * 0.24 + kick * 0.10, -pel_yaw * 0.35, 0.0))
+	_pose_dusk_bone(sk, "neck_01", _q_xyz(-torso_lean * 0.45, 0.0, 0.0))
+	_pose_dusk_bone(sk, "head", _q_xyz(-torso_lean * 0.40 - kick * 0.05, sin(anim_t * 0.72) * (0.07 if not moving else 0.02), 0.0))
+
+	# Legs: Jump / Crouch / Walk / Sprint / Idle
+	var tl_x := 0.08
+	var tr_x := -0.06
+	var cl_x := -0.14
+	var cr_x := -0.10
+	var fl_x := 0.05
+	var fr_x := 0.04
+	if not on_floor:
+		tl_x = 0.58; cl_x = -0.92; fl_x = -0.22
+		tr_x = 0.24; cr_x = -0.56; fr_x = -0.14
+	elif crouched:
+		var c_amp := 0.42 * run_blend
+		tl_x = 0.86 + s * c_amp
+		tr_x = 0.86 - s * c_amp
+		cl_x = -1.26 - maxf(0.0, -c) * 0.28 * run_blend
+		cr_x = -1.26 - maxf(0.0, c) * 0.28 * run_blend
+		fl_x = 0.32
+		fr_x = 0.32
+	elif moving:
+		var amp := lerpf(0.52, 0.88, spr_m) * run_blend
+		tl_x = s * amp + 0.10
+		tr_x = -s * amp + 0.10
+		cl_x = -(0.16 + maxf(0.0, -c) * lerpf(0.68, 1.08, spr_m) * run_blend + maxf(0.0, -s) * 0.22 * run_blend)
+		cr_x = -(0.16 + maxf(0.0, c) * lerpf(0.68, 1.08, spr_m) * run_blend + maxf(0.0, s) * 0.22 * run_blend)
+		fl_x = -tl_x * 0.32 + 0.08
+		fr_x = -tr_x * 0.32 + 0.08
+	_pose_dusk_bone(sk, "thigh_l", _q_xyz(tl_x, 0.0, 0.04))
+	_pose_dusk_bone(sk, "calf_l", _q_xyz(cl_x, 0.0, 0.0))
+	_pose_dusk_bone(sk, "foot_l", _q_xyz(fl_x, 0.0, 0.0))
+	_pose_dusk_bone(sk, "thigh_r", _q_xyz(tr_x, 0.0, -0.04))
+	_pose_dusk_bone(sk, "calf_r", _q_xyz(cr_x, 0.0, 0.0))
+	_pose_dusk_bone(sk, "foot_r", _q_xyz(fr_x, 0.0, 0.0))
+
+	# Arms: Tactical Rifle-Ready stance (drops A-pose cleanly!) + Sprint arm carry/pump + Recoil
+	var arm_sw := s * lerpf(0.10, 0.26, spr_m) * run_blend
+	var spr_carry := spr_m * 0.28
+	_pose_dusk_bone(sk, "clavicle_r", _q_xyz(0.05, 0.0, -0.06))
+	_pose_dusk_bone(sk, "upperarm_r", _q_xyz(0.56 - arm_sw + kick * 0.16 - spr_carry * 0.4, -0.14 - spr_carry * 0.6, -0.58))
+	_pose_dusk_bone(sk, "lowerarm_r", _q_xyz(0.62 + kick * 0.14, 0.42 + spr_carry * 0.5, 0.0))
+	_pose_dusk_bone(sk, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
+
+	_pose_dusk_bone(sk, "clavicle_l", _q_xyz(0.05, 0.0, 0.06))
+	_pose_dusk_bone(sk, "upperarm_l", _q_xyz(0.72 + arm_sw + kick * 0.12 - spr_carry * 0.3, 0.28 + spr_carry * 0.5, 0.56))
+	_pose_dusk_bone(sk, "lowerarm_l", _q_xyz(0.58 + kick * 0.10, -0.58 - spr_carry * 0.4, 0.0))
+	_pose_dusk_bone(sk, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+
+	# Secondary spring gear (antenna + cape sway)
+	var sway := sin(anim_t * 3.2) * (0.04 + 0.10 * run_blend)
+	_pose_dusk_bone(sk, "antenna_1", _q_xyz(-0.08 * run_blend + sway * 0.5, 0.0, sway))
+	_pose_dusk_bone(sk, "cape_1", _q_xyz(0.14 * run_blend + absf(sway) * 0.4, 0.0, sway * 0.6))
+	_pose_dusk_bone(sk, "cape_2", _q_xyz(0.18 * run_blend + sway * 0.5, 0.0, sway * 0.8))

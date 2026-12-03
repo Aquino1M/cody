@@ -155,7 +155,7 @@ func _add_depot_ramp(r: Dictionary) -> void:
 	var dz := z_bot - z_top
 	var dy := y_top - y_bot
 	var slope_len := sqrt(dz * dz + dy * dy)
-	var pitch := atan2(dy, dz)
+	var pitch := atan2(dy, absf(dz)) * (1.0 if dz >= 0.0 else -1.0)
 	var sb := StaticBody3D.new()
 	sb.name = "DepotRamp_" + surf
 	sb.position = Vector3((x0 + x1) * 0.5, (y_top + y_bot) * 0.5 - 0.14, (z_top + z_bot) * 0.5)
@@ -246,6 +246,10 @@ func _build_map_environment() -> void:
 	# 4. Build all 4 walkable stair/dock ramps (Mezzanine, Guard Tower, Loading Dock)
 	for r_raw in lj.get("ramps", []):
 		_add_depot_ramp(r_raw as Dictionary)
+	# Smooth sloped dirt ballast ramps along both north & south edges of the railway bed (Y=0.0 -> 0.22)
+	# so walking/sprinting onto or across the tracks never snags on the 22cm vertical ballast step.
+	_add_depot_ramp({"x0": -26.0, "x1": 30.0, "zTop": -40.7, "zBot": -39.4, "yTop": 0.22, "yBot": 0.0, "s": "dirt"})
+	_add_depot_ramp({"x0": -26.0, "x1": 30.0, "zTop": -49.3, "zBot": -50.6, "yTop": 0.22, "yBot": 0.0, "s": "dirt"})
 
 	# 5. Build all 12 reflective dusk rain puddles + register water puddle zones for footsteps/impacts
 	_spawn_water_puddles(lj.get("puddles", []))
