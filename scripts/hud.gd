@@ -91,6 +91,9 @@ var _unlock_title_lbl: Label = null
 var _unlock_sub_lbl: Label = null
 var _unlock_banner_timer: float = 0.0
 var _fps_lbl: Label = null
+var _f3_diag_panel: PanelContainer = null
+var _f3_diag_lbl: Label = null
+var _f3_diag_visible: bool = false
 var _ping_lbl: Label = null
 var _ping_probe_timer: float = 0.2
 var _hud_aux_timer: float = 0.0
@@ -1110,6 +1113,31 @@ func _setup_compass_and_telemetry() -> void:
 	_fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_lbl)
 
+	_f3_diag_panel = PanelContainer.new()
+	_f3_diag_panel.anchor_left = 1.0
+	_f3_diag_panel.anchor_right = 1.0
+	_f3_diag_panel.offset_left = -290.0
+	_f3_diag_panel.offset_top = 54.0
+	_f3_diag_panel.offset_right = -24.0
+	_f3_diag_panel.offset_bottom = 148.0
+	_f3_diag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_f3_diag_panel.visible = false
+	var f3sb := StyleBoxFlat.new()
+	f3sb.bg_color = Color(0.03, 0.05, 0.09, 0.86)
+	f3sb.border_color = Color("#38BDF8")
+	f3sb.set_border_width_all(1)
+	f3sb.set_corner_radius_all(3)
+	f3sb.content_margin_left = 8.0
+	f3sb.content_margin_right = 8.0
+	f3sb.content_margin_top = 5.0
+	f3sb.content_margin_bottom = 5.0
+	_f3_diag_panel.add_theme_stylebox_override("panel", f3sb)
+	_f3_diag_lbl = Label.new()
+	_f3_diag_lbl.add_theme_font_size_override("font_size", 11)
+	_f3_diag_lbl.add_theme_color_override("font_color", Color("#BAE6FD"))
+	_f3_diag_panel.add_child(_f3_diag_lbl)
+	add_child(_f3_diag_panel)
+
 	_ping_lbl = Label.new()
 	_ping_lbl.anchor_left = 1.0
 	_ping_lbl.anchor_right = 1.0
@@ -1627,6 +1655,12 @@ func _update_telemetry(dt: float) -> void:
 		var rpct := int(round(float(GameData.save_data.get("render_scale", 0.75)) * 100.0))
 		if show_fps:
 			_fps_lbl.text = "%d FPS  |  ESCALA %d%%" % [cur_fps, rpct]
+		if _f3_diag_visible and is_instance_valid(_f3_diag_lbl):
+			var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			var objs := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			var phy_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+			var frm_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			_f3_diag_lbl.text = "[F3] DIAGNÓSTICO DE PERFORMANCE\nFPS: %d  |  ESCALA 3D: %d%%\nDRAW CALLS: %d  |  OBJETOS: %d\nPHYSICS: %.2f ms  |  FRAME: %.2f ms" % [cur_fps, rpct, dc, objs, phy_ms, frm_ms]
 		if is_instance_valid(_ping_lbl) and is_online:
 			var pms := 0
 			if is_instance_valid(_world_ref) and _world_ref.has_method("get_effective_ping_ms"):
@@ -2588,6 +2622,15 @@ func _refresh_scoreboard() -> void:
 			else:
 				vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			grid.add_child(vl)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_F3:
+			_f3_diag_visible = not _f3_diag_visible
+			if is_instance_valid(_f3_diag_panel):
+				_f3_diag_panel.visible = _f3_diag_visible
+			get_viewport().set_input_as_handled()
 
 func show_warzone_unlock_banner(title: String, subtitle: String) -> void:
 	if not is_instance_valid(_unlock_banner):

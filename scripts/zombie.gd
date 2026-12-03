@@ -689,11 +689,11 @@ func _process_chase(dt: float) -> void:
 			anim_player.play(_attack_anim, 0.08)
 		return
 
-	# NavigationAgent3D path update every 0.20s
+	# NavigationAgent3D path update staggered across frames on Web for 60 FPS
 	if _nav_agent != null and dist > 2.4:
 		_nav_update_timer -= dt
 		if _nav_update_timer <= 0.0:
-			_nav_update_timer = 0.20
+			_nav_update_timer = (0.34 + float(abs(get_instance_id()) % 6) * 0.06) if OS.has_feature("web") else 0.20
 			_nav_agent.target_position = target_player.global_position
 		if _nav_agent.is_target_reachable() and not _nav_agent.is_navigation_finished():
 			var npos := _nav_agent.get_next_path_position()

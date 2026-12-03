@@ -174,8 +174,26 @@
 			}
 			window.addEventListener('pointerdown', unlockWebAudio, { passive: true });
 			window.addEventListener('keydown', unlockWebAudio, { passive: true });
-			// Prevent TAB from stealing focus away from canvas so TAB opens the BO2 Zombies scoreboard
+			window.codyToggleFullscreen = function () {
+				try {
+					if (document.fullscreenElement || document.webkitFullscreenElement) {
+						if (document.exitFullscreen) document.exitFullscreen();
+						else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+					} else {
+						var el = document.documentElement;
+						if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+						else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+					}
+				} catch (_) {}
+			};
+
+			// Prevent TAB from stealing focus away from canvas, and handle global F4 fullscreen toggle
 			window.addEventListener('keydown', function (e) {
+				if (e.key === 'F4') {
+					e.preventDefault();
+					window.codyToggleFullscreen();
+					return;
+				}
 				if (e.key === 'Tab') {
 					const ae = document.activeElement;
 					if (!ae || ae === document.body || ae.id === 'canvas') {
@@ -191,15 +209,34 @@
 						barFill.style.width = pct + '%';
 						const mbCur = (current / 1048576).toFixed(1);
 						const mbTot = (total / 1048576).toFixed(1);
-						statusText.textContent = 'CARREGANDO CODY ZOMBIES — ' + pct + '% (' + mbCur + ' / ' + mbTot + ' MB)';
+						const stage = pct < 35 ? 'BAIXANDO ENGINE' : (pct < 85 ? 'PREPARANDO ARSENAL' : 'FINALIZANDO OPERAÇÃO');
+						statusText.textContent = stage + ' — ' + pct + '% (' + mbCur + ' / ' + mbTot + ' MB)';
 					} else {
 						statusText.textContent = 'INICIALIZANDO CODY ZOMBIES...';
 					}
 				},
 			}).then(function () {
 				barFill.style.width = '100%';
-				statusOverlay.classList.add('hidden');
-				setTimeout(function () { statusOverlay.style.display = 'none'; }, 380);
+				statusText.style.color = '#f5c451';
+				statusText.textContent = 'CLIQUE EM QUALQUER LUGAR OU PRESSIONE QUALQUER TECLA PARA ENTRAR EM TELA CHEIA  •  [F4] ALTERNAR';
+				function enterFullscreenAndStart() {
+					window.removeEventListener('pointerdown', enterFullscreenAndStart);
+					window.removeEventListener('keydown', enterFullscreenAndStart);
+					try {
+						var el = document.documentElement;
+						if (!document.fullscreenElement && el.requestFullscreen) {
+							el.requestFullscreen().catch(function () {});
+						}
+					} catch (_) {}
+					statusOverlay.classList.add('hidden');
+					setTimeout(function () {
+						statusOverlay.style.display = 'none';
+						var c = document.getElementById('canvas');
+						if (c && c.focus) c.focus();
+					}, 320);
+				}
+				window.addEventListener('pointerdown', enterFullscreenAndStart, { once: true });
+				window.addEventListener('keydown', enterFullscreenAndStart, { once: true });
 			}, showError);
 		}());
 	</script>

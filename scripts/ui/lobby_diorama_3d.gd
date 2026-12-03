@@ -394,9 +394,9 @@ func _build_hero_operator() -> void:
 				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				dmat.metallic_texture = do_t
 				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.albedo_color = Color("#687460")
-			dmat.ao_light_affect = 0.70
-			dmat.roughness = 0.90
+			dmat.albedo_color = Color("#4B5546")
+			dmat.ao_light_affect = 0.85
+			dmat.roughness = 0.88
 			dmat.metallic = 0.0
 			var dms: Array[MeshInstance3D] = []
 			_collect_meshes(dop, dms)
@@ -408,12 +408,12 @@ func _build_hero_operator() -> void:
 
 	_hero_anim = _find_anim_player(_hero_root)
 	if _hero_anim != null:
-		for aname: String in ["Pistol_Idle_Loop", "Pistol_Idle", "Idle_Loop", "Idle"]:
+		for aname: String in ["Idle", "Pistol_Idle"]:
 			if _hero_anim.has_animation(aname):
 				_hero_anim.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
 		_hero_anim.speed_scale = 0.78
 		_hero_anim.active = DisplayServer.get_name() != "headless"
-		for pref: String in ["Idle_Loop", "Pistol_Idle_Loop", "Pistol_Idle"]:
+		for pref: String in ["Idle", "Pistol_Idle"]:
 			if _hero_anim.has_animation(pref):
 				_hero_anim.play(pref)
 				_hero_anim.advance(0.05)

@@ -26,6 +26,7 @@ ProgressionService="*res://scripts/autoload/progression_service.gd"
 Preview3DService="*res://scripts/autoload/preview_3d_service.gd"
 NetService="*res://scripts/autoload/net_service.gd"
 ZombieSDK="*res://scripts/autoload/zombie_sdk.gd"
+FullscreenManager="*res://scripts/autoload/fullscreen_manager.gd"
 
 [display]
 

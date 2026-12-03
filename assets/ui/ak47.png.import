@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csrfeeyn4ut8r"
-path="res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.ctex"
+path.s3tc="res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.s3tc.ctex"
+path.etc2="res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/ak47.png"
-dest_files=["res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.ctex"]
+dest_files=["res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.s3tc.ctex", "res://.godot/imported/ak47.png-bf65dabd7404a07b7e3560bd08827c8a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -36,5 +38,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=1024
 detect_3d/compress_to=1

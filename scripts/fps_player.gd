@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const Operator3PRigScript := preload("res://scripts/player/operator_3p_rig.gd")
+
 signal stats_changed
 signal interaction_prompt_changed(prompt_text: String)
 signal hit_feedback(is_headshot: bool, is_kill: bool, damage: int, world_pos: Vector3, pts: int)
@@ -552,7 +554,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ek.keycode == KEY_X:
 			swap_weapon()
 			return
-		elif ek.keycode == KEY_V:
+		elif ek.keycode == KEY_V or ek.keycode == KEY_F5:
 			toggle_third_person()
 			return
 		elif ek.keycode == KEY_F:
@@ -3329,113 +3331,24 @@ func _setup_star_muzzle_flash() -> void:
 	muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_third_person_body() -> void:
-	var path := "res://assets/models/characters/UAL1_Standard.glb"
-	if not ResourceLoader.exists(path):
-		return
-	var res := ResourceLoader.load(path) as PackedScene
-	if res == null:
-		return
-	var body := res.instantiate() as Node3D
-	if body == null:
-		return
-	_tp_body = body
-	_tp_body.visible = false
-	_tp_body.rotation.y = PI
-
-	var suit_mat := StandardMaterial3D.new()
-	suit_mat.albedo_color = Color("#344038")
-	suit_mat.roughness = 0.72
-	suit_mat.metallic = 0.12
-	var gear_mat := StandardMaterial3D.new()
-	gear_mat.albedo_color = Color("#1b222c")
-	gear_mat.roughness = 0.45
-	gear_mat.metallic = 0.35
-
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(_tp_body, meshes)
-	var dusk_op_path := "res://assets/models/characters/duskline_operator.glb"
-	var has_dusk_op := ResourceLoader.exists(dusk_op_path)
-	for m in meshes:
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if has_dusk_op:
-			m.visible = false
-			continue
-		if m.mesh == null:
-			continue
-		for s in m.mesh.get_surface_count():
-			m.set_surface_override_material(s, gear_mat if s > 0 else suit_mat)
-	if has_dusk_op:
-		var dop_sc := ResourceLoader.load(dusk_op_path) as PackedScene
-		if dop_sc != null:
-			var dop := dop_sc.instantiate() as Node3D
-			dop.name = "DusklineOperatorVisual"
-			dop.rotation.y = PI
-			var dmat := StandardMaterial3D.new()
-			var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
-			if da is Texture2D:
-				dmat.albedo_texture = da
-			var dn := ResourceLoader.load("res://assets/models/characters/duskline_soldier_normal.webp")
-			if dn is Texture2D:
-				dmat.normal_enabled = true
-				dmat.normal_texture = dn
-			var do_t := ResourceLoader.load("res://assets/models/characters/duskline_soldier_orm.webp")
-			if do_t is Texture2D:
-				dmat.ao_enabled = true
-				dmat.ao_texture = do_t
-				dmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-				dmat.roughness_texture = do_t
-				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-				dmat.metallic_texture = do_t
-				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.albedo_color = Color("#9aa694")
-			dmat.roughness = 0.86
-			dmat.metallic = 0.22
-			var dms: Array[MeshInstance3D] = []
-			_collect_meshes(dop, dms)
-			for dm in dms:
-				dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				dm.material_override = dmat
-			_tp_body.add_child(dop)
-			_tp_dusk_skel = _find_skeleton(dop)
-
-	_tp_anim = _find_anim_player(_tp_body)
-	if _tp_anim:
-		_tp_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		for aname in ["Idle", "Pistol_Idle", "Walk", "Jog_Fwd", "Sprint", "Jump", "Crouch_Idle"]:
-			if _tp_anim.has_animation(aname):
-				_tp_anim.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
-		for aname in ["Death01", "Pistol_Shoot", "Pistol_Reload", "Hit_Chest", "Jump_Start", "Jump_Land"]:
-			if _tp_anim.has_animation(aname):
-				_tp_anim.get_animation(aname).loop_mode = Animation.LOOP_NONE
-		if _tp_anim.has_animation("Pistol_Idle"):
-			_tp_anim.play("Pistol_Idle")
-			_tp_anim.advance(0.05)
-
-	var sk := _find_skeleton(_tp_body)
-	if sk and sk.find_bone("hand_r") >= 0:
-		var att := BoneAttachment3D.new()
-		att.name = "TpRightHand"
-		att.bone_name = "hand_r"
-		sk.add_child(att)
-		_tp_weapon_mount = Node3D.new()
-		_tp_weapon_mount.position = Vector3(0.0, 0.06, 0.02)
-		_tp_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		att.add_child(_tp_weapon_mount)
-	if is_instance_valid(sk) and is_instance_valid(_tp_dusk_skel):
-		sync_duskline_from_ual(sk, _tp_dusk_skel)
-	_tp_name_lbl = Label3D.new()
-	_tp_name_lbl.position = Vector3(0.0, 2.08, 0.0)
-	_tp_name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tp_name_lbl.font_size = 30
-	_tp_name_lbl.outline_size = 8
-	_tp_name_lbl.modulate = Color("#38bdf8")
-	var my_nick := MarketService.get_display_name() if MarketService.is_logged_in() else "OPERADOR"
-	_tp_name_lbl.text = "[NV %d] %s" % [int(GameData.save_data.get("level", 1)), my_nick]
-	_tp_body.add_child(_tp_name_lbl)
+	var rig := Operator3PRigScript.new()
+	rig.name = "PlayerModel3P"
+	rig.setup(0, 1, true)
+	rig.visible = false
+	_tp_body = rig
+	_tp_dusk_skel = rig.dusk_skel
+	_tp_anim = rig.anim_player
+	_tp_weapon_mount = rig.weapon_socket
+	_tp_name_lbl = rig.nametag_lbl
+	if is_instance_valid(_tp_name_lbl):
+		var my_nick := MarketService.get_display_name() if MarketService.is_logged_in() else "OPERADOR"
+		rig.update_nametag(my_nick, int(GameData.save_data.get("level", 1)), int(round(hp)), int(round(max_hp)), downed, 2.0)
 	add_child(_tp_body)
+	_rebuild_tp_weapon()
 
 func _rebuild_tp_weapon() -> void:
-	if not is_instance_valid(_tp_weapon_mount):
+	if _tp_body is Operator3PRigScript:
+		(_tp_body as Operator3PRigScript).set_weapon(current_weapon, GameData.get_weapon_skin_id(current_weapon), 1)
 		return
 	for c in _tp_weapon_mount.get_children():
 		if c is Node3D:
@@ -3462,7 +3375,19 @@ func toggle_third_person() -> void:
 func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinting: bool) -> void:
 	if not third_person or _tp_body == null:
 		return
-	_tp_body.rotation.y = yaw + PI
+	if _tp_body is Operator3PRigScript:
+		var rig := _tp_body as Operator3PRigScript
+		_tp_body.rotation.y = yaw
+		var flags := (1 if sprinting else 0) | (2 if (_crouch_blend > 0.35 or _slide_timer > 0.0) else 0) | (4 if _ads_blend > 0.35 else 0) | (8 if is_on_floor() else 0) | (16 if downed else 0) | (32 if _is_dead else 0)
+		if _tp_shoot_timer > 0.0:
+			rig.trigger_fire()
+		if reloading and rig._reload_blend <= 0.05:
+			rig.trigger_action("reload")
+		var eff_vel := velocity
+		if Vector2(eff_vel.x, eff_vel.z).length() < horiz_speed:
+			eff_vel = -global_transform.basis.z * horiz_speed
+		rig.update_pose(dt, eff_vel, pitch, flags)
+		return
 	if is_instance_valid(camera):
 		var desired := Vector3(0.48, 0.14, 2.35)
 		var space := get_world_3d().direct_space_state if get_world_3d() else null
@@ -3507,7 +3432,7 @@ func _update_third_person_camera_and_anim(dt: float, horiz_speed: float, sprinti
 		if is_instance_valid(ual_sk):
 			sync_duskline_from_ual(ual_sk, _tp_dusk_skel)
 
-static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, tactical_arms: bool = true, move_spd: float = 0.0, anim_t: float = 0.0) -> void:
+static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, tactical_arms: bool = true, move_spd: float = 0.0, anim_t: float = 0.0, aim_pitch: float = 0.0, wep_type: String = "rifle", aiming: bool = false, fire_kick: float = 0.0) -> void:
 	if not is_instance_valid(ual_skel) or not is_instance_valid(dusk_skel):
 		return
 	var rot_pi := Basis(Vector3.UP, PI)
@@ -3560,14 +3485,31 @@ static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, 
 		var s := sin(anim_t * lerpf(7.8, 11.2, spr_m))
 		var arm_sw := s * lerpf(0.08, 0.22, spr_m) * run_b
 		var spr_carry := spr_m * 0.24
-		_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.05, 0.0, -0.06))
-		_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.56 - arm_sw - spr_carry * 0.35, -0.14 - spr_carry * 0.5, -0.58))
-		_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.62, 0.42 + spr_carry * 0.4, 0.0))
-		_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
-		_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.05, 0.0, 0.06))
-		_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.72 + arm_sw - spr_carry * 0.25, 0.28 + spr_carry * 0.4, 0.56))
-		_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.58, -0.58 - spr_carry * 0.35, 0.0))
-		_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+		var p_clamped := clampf(aim_pitch, -1.15, 1.15)
+		if absf(p_clamped) > 0.01:
+			_pose_dusk_bone(dusk_skel, "spine_02", _q_xyz(p_clamped * 0.30, 0.0, 0.0))
+			_pose_dusk_bone(dusk_skel, "spine_03", _q_xyz(p_clamped * 0.40, 0.0, 0.0))
+			_pose_dusk_bone(dusk_skel, "head", _q_xyz(p_clamped * 0.25, 0.0, 0.0))
+		var aim_raise := 0.14 if aiming else 0.0
+		var kick_r := fire_kick * 0.14
+		if wep_type == "pistol":
+			_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.04, 0.0, -0.05))
+			_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.76 - arm_sw + aim_raise + kick_r, -0.18, -0.34))
+			_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.42 + kick_r, 0.22, 0.0))
+			_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
+			_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.04, 0.0, 0.05))
+			_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.74 + arm_sw + aim_raise + kick_r, 0.26, 0.36))
+			_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.46 + kick_r, -0.32, 0.0))
+			_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+		else:
+			_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.05, 0.0, -0.06))
+			_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.56 - arm_sw + aim_raise + kick_r - spr_carry * 0.35, -0.14 - spr_carry * 0.5, -0.58))
+			_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.62 + kick_r, 0.42 + spr_carry * 0.4, 0.0))
+			_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
+			_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.05, 0.0, 0.06))
+			_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.72 + arm_sw + aim_raise + kick_r - spr_carry * 0.25, 0.28 + spr_carry * 0.4, 0.56))
+			_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.58 + kick_r, -0.58 - spr_carry * 0.35, 0.0))
+			_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
 		var sway := sin(anim_t * 3.2) * (0.04 + 0.09 * run_b)
 		_pose_dusk_bone(dusk_skel, "antenna_1", _q_xyz(-0.08 * run_b + sway * 0.5, 0.0, sway))
 		_pose_dusk_bone(dusk_skel, "cape_1", _q_xyz(0.14 * run_b + absf(sway) * 0.4, 0.0, sway * 0.6))

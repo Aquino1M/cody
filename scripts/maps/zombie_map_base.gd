@@ -93,6 +93,8 @@ var _registered_walls: Array[Dictionary] = []
 var _floor_overlay_rects: Array[Rect2] = []
 var _geometry_validation_errors: Array[String] = []
 const UAL1_AVATAR_SCENE := preload("res://assets/models/characters/UAL1_Standard.glb")
+const Operator3PRigScript := preload("res://scripts/player/operator_3p_rig.gd")
+const MapBatchOptimizerScript := preload("res://scripts/maps/map_batch_optimizer.gd")
 
 static var _normal_tex_cache: Dictionary = {}
 static var _shared_tac_mats: Dictionary = {}
@@ -133,6 +135,9 @@ func _ready() -> void:
 	_build_map_environment()
 	_apply_world_atmosphere()
 	_setup_aaa_horror_details()
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		var batch_res := MapBatchOptimizerScript.optimize_static_map(map_geometry, true)
+		print("[WEB_BATCH %s] merged=%d batches=%d" % [map_id, int(batch_res.get("merged", 0)), int(batch_res.get("batches", 0))])
 	_setup_zombies_systems(map_id)
 	player.world_ref = self
 	if map_cfg.has("spawn_pos"):
@@ -226,9 +231,9 @@ func _make_procedural_cobble_mat() -> StandardMaterial3D:
 		m.normal_scale = 0.90
 	m.roughness = 0.86
 	m.metallic = 0.04
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	m.uv1_triplanar = not OS.has_feature("web")
+	m.uv1_world_triplanar = not OS.has_feature("web")
+	m.uv1_scale = Vector3(1.5, 1.5, 1.5) if OS.has_feature("web") else Vector3(0.45, 0.45, 0.45)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shared_cobble_mat = m
 	return m
@@ -294,9 +299,9 @@ func _make_procedural_brick_mat() -> StandardMaterial3D:
 		m.normal_scale = 1.05
 	m.roughness = 0.88
 	m.metallic = 0.03
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	m.uv1_triplanar = not OS.has_feature("web")
+	m.uv1_world_triplanar = not OS.has_feature("web")
+	m.uv1_scale = Vector3(1.5, 1.5, 1.5) if OS.has_feature("web") else Vector3(0.45, 0.45, 0.45)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if OS.has_feature("web"):
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -312,9 +317,9 @@ func _make_tac_mat(tex_path: String, tint: Color, tri_scale: Vector3, rough: flo
 	var is_web := OS.has_feature("web")
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = tri_scale
+	m.uv1_triplanar = not is_web
+	m.uv1_world_triplanar = not is_web
+	m.uv1_scale = Vector3(2.0, 2.0, 2.0) if is_web else tri_scale
 	m.roughness = rough
 	m.metallic = met
 	if is_web:
@@ -372,9 +377,9 @@ func _make_pbr_mat(pbr_id: String, tint: Color, tri_scale: Vector3, rough_mult: 
 			m.roughness_texture = ResourceLoader.load(rgh_p) as Texture2D
 	m.roughness = rough_mult
 	m.metallic = met
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = tri_scale
+	m.uv1_triplanar = not is_web
+	m.uv1_world_triplanar = not is_web
+	m.uv1_scale = Vector3(2.0, 2.0, 2.0) if is_web else tri_scale
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shared_tac_mats[cache_key] = m
 	return m
@@ -3025,56 +3030,19 @@ func _sync_multiplayer(dt: float) -> void:
 		if is_instance_valid(n):
 			n.global_position = n.global_position.lerp(rp.get("target_pos", n.global_position), clampf(dt * 12.0, 0.0, 1.0))
 			n.rotation.y = lerp_angle(n.rotation.y, float(rp.get("target_yaw", 0.0)), clampf(dt * 12.0, 0.0, 1.0))
-			var anim: AnimationPlayer = rp.get("anim")
-			var lbl: Label3D = rp.get("label")
-			var hp_lbl: Label3D = rp.get("hp_label")
-			var rev_lbl: Label3D = rp.get("rev_label")
 			var is_d := bool(rp.get("downed", false))
-			var spd := float(rp.get("spd", 0.0))
-			var on_flr := bool(rp.get("on_floor", true))
 			var rp_hp := int(rp.get("hp", 100))
 			var rp_mhp := maxi(1, int(rp.get("max_hp", 100)))
-			var pulse_on := int(Time.get_ticks_msec() / 250) % 2 == 0
-			if is_instance_valid(lbl):
-				var rp_lvl := int(rp.get("lvl", 1))
-				var rp_disp := str(rp.get("display_name", "@" + str(uname)))
-				if is_d:
-					lbl.text = "REVIVER %s [SEGURE E]" % rp_disp
-					lbl.modulate = Color("#ef4444") if pulse_on else Color("#facc15")
-				else:
-					lbl.text = "[NV %d] %s" % [rp_lvl, rp_disp]
-					lbl.modulate = Color("#4ade80")
-			if is_instance_valid(hp_lbl):
-				if is_d:
-					hp_lbl.visible = false
-				else:
-					hp_lbl.visible = true
-					var frac := clampf(float(rp_hp) / float(rp_mhp), 0.0, 1.0)
-					var filled := clampi(int(round(frac * 10.0)), 0, 10)
-					var bar_s := "█".repeat(filled) + "░".repeat(10 - filled)
-					hp_lbl.text = "%s %d" % [bar_s, rp_hp]
-					hp_lbl.modulate = Color("#22c55e") if frac > 0.6 else (Color("#facc15") if frac > 0.3 else Color("#ef4444"))
-			if is_instance_valid(rev_lbl):
-				rev_lbl.visible = is_d
-				if is_d:
-					rev_lbl.modulate = Color("#ef4444") if pulse_on else Color("#ffffff")
-			if is_instance_valid(anim):
-				var want_anim := "Idle_Loop" if anim.has_animation("Idle_Loop") else ("Pistol_Idle_Loop" if anim.has_animation("Pistol_Idle_Loop") else "Idle")
-				if is_d and anim.has_animation("Death01"):
-					want_anim = "Death01"
-				elif not on_flr:
-					want_anim = "Jump_Loop" if anim.has_animation("Jump_Loop") else ("Jump" if anim.has_animation("Jump") else want_anim)
-				elif spd > 5.2:
-					want_anim = "Sprint_Loop" if anim.has_animation("Sprint_Loop") else ("Sprint" if anim.has_animation("Sprint") else want_anim)
-				elif spd > 0.4:
-					want_anim = "Jog_Fwd_Loop" if anim.has_animation("Jog_Fwd_Loop") else ("Walk_Loop" if anim.has_animation("Walk_Loop") else ("Walk" if anim.has_animation("Walk") else want_anim))
-				if anim.current_animation != want_anim and anim.has_animation(want_anim):
-					anim.play(want_anim, 0.14)
-				anim.advance(dt)
-			var dsk: Skeleton3D = rp.get("dusk_skel", null)
-			var usk: Skeleton3D = rp.get("ual_skel", null)
-			if is_instance_valid(dsk) and is_instance_valid(usk):
-				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(usk, dsk, not is_d, spd, float(Time.get_ticks_msec()) * 0.001)
+			var rp_lvl := int(rp.get("lvl", 1))
+			var rp_disp := str(rp.get("display_name", "@" + str(uname)))
+			var rig := rp.get("rig", null) as Operator3PRigScript
+			if is_instance_valid(rig):
+				var r_vel: Vector3 = rp.get("vel", Vector3.ZERO)
+				var r_pitch: float = float(rp.get("pitch", 0.0))
+				var r_flags: int = int(rp.get("flags", 8))
+				rig.update_pose(dt, r_vel, r_pitch, r_flags)
+				var cam_dist := player.global_position.distance_to(n.global_position) if is_instance_valid(player) else 10.0
+				rig.update_nametag(rp_disp, rp_lvl, rp_hp, rp_mhp, is_d, cam_dist)
 			if is_d and not p_downed and is_instance_valid(player) and _dist_xz(player.global_position, n.global_position) < 3.2:
 				any_down_near = str(uname)
 
@@ -3126,11 +3094,21 @@ func _sync_multiplayer(dt: float) -> void:
 	if _net_send_timer <= 0.0 and is_instance_valid(player):
 		_net_send_timer = 0.040
 		var ppos := player.global_position
+		var sflags := (1 if Input.is_action_pressed("sprint") else 0) \
+			| (2 if float(player.get("_crouch_blend")) > 0.35 else 0) \
+			| (4 if float(player.get("_ads_blend")) > 0.35 else 0) \
+			| (8 if player.is_on_floor() else 0) \
+			| (16 if bool(player.downed) else 0) \
+			| (32 if bool(player.get("_is_dead")) else 0)
 		NetService.send_ws({
 			"op": "player_state",
 			"user": MarketService.get_username(),
 			"x": snappedf(ppos.x, 0.01), "y": snappedf(ppos.y, 0.01), "z": snappedf(ppos.z, 0.01),
 			"yaw": snappedf(player.yaw, 0.01),
+			"pitch": snappedf(player.pitch, 0.02),
+			"vx": snappedf(player.velocity.x, 0.1),
+			"vz": snappedf(player.velocity.z, 0.1),
+			"flags": sflags,
 			"spd": snappedf(Vector2(player.velocity.x, player.velocity.z).length(), 0.1),
 			"on_floor": player.is_on_floor(),
 			"wep": str(player.current_weapon),
@@ -3188,114 +3166,31 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 		rp_node.name = "Remote_" + uname
 		rp_node.set_meta("remote_username", uname)
 		rp_node.position = pos
-		var body_inst: Node3D = null
-		var anim_p: AnimationPlayer = null
-		var ual_skel: Skeleton3D = null
-		var dusk_skel: Skeleton3D = null
-		var wep_mount: Node3D = null
-		if UAL1_AVATAR_SCENE != null:
-			body_inst = UAL1_AVATAR_SCENE.instantiate()
-			body_inst.rotation.y = PI
-			_style_remote_avatar(body_inst)
-			ual_skel = _find_skeleton_recursive(body_inst)
-			var dusk_op_p := "res://assets/models/characters/duskline_operator.glb"
-			if ResourceLoader.exists(dusk_op_p):
-				var rms: Array = []
-				_collect_meshes_recursive(body_inst, rms)
-				for rm in rms:
-					if rm is MeshInstance3D:
-						(rm as MeshInstance3D).visible = false
-				var dop_sc := ResourceLoader.load(dusk_op_p) as PackedScene
-				if dop_sc != null:
-					var dop := dop_sc.instantiate() as Node3D
-					dop.name = "DusklineRemoteOperator"
-					dop.rotation.y = PI
-					var dmat := StandardMaterial3D.new()
-					var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
-					if da is Texture2D:
-						dmat.albedo_texture = da
-					var dn := ResourceLoader.load("res://assets/models/characters/duskline_soldier_normal.webp")
-					if dn is Texture2D:
-						dmat.normal_enabled = true
-						dmat.normal_texture = dn
-					var do_t := ResourceLoader.load("res://assets/models/characters/duskline_soldier_orm.webp")
-					if do_t is Texture2D:
-						dmat.ao_enabled = true
-						dmat.ao_texture = do_t
-						dmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-						dmat.roughness_texture = do_t
-						dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-						dmat.metallic_texture = do_t
-						dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-					dmat.albedo_color = Color("#687460")
-					dmat.ao_light_affect = 0.70
-					dmat.roughness = 0.90
-					dmat.metallic = 0.0
-					var dms: Array = []
-					_collect_meshes_recursive(dop, dms)
-					for dm in dms:
-						if dm is MeshInstance3D:
-							(dm as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-							(dm as MeshInstance3D).material_override = dmat
-					body_inst.add_child(dop)
-					dusk_skel = _find_skeleton_recursive(dop)
-			rp_node.add_child(body_inst)
-			anim_p = body_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
-			if anim_p != null:
-				anim_p.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-				for aname in ["Idle_Loop", "Pistol_Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop"]:
-					if anim_p.has_animation(aname):
-						anim_p.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
-				if anim_p.has_animation("Idle_Loop"):
-					anim_p.play("Idle_Loop")
-					anim_p.advance(0.05)
-			if is_instance_valid(ual_skel) and is_instance_valid(dusk_skel):
-				Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(ual_skel, dusk_skel, true, 0.0, 0.0)
-			var sk := dusk_skel if is_instance_valid(dusk_skel) else ual_skel
-			if sk and sk.find_bone("hand_r") >= 0:
-				var att := BoneAttachment3D.new()
-				att.name = "RemoteRightHand"
-				att.bone_name = "hand_r"
-				sk.add_child(att)
-				wep_mount = Node3D.new()
-				wep_mount.position = Vector3(0.0, 0.055, 0.025)
-				wep_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-				att.add_child(wep_mount)
-		if body_inst == null:
-			var body := MeshInstance3D.new()
-			var cap := CapsuleMesh.new()
-			cap.radius = 0.34
-			cap.height = 1.65
-			body.mesh = cap
-			body.position = Vector3(0.0, 0.85, 0.0)
-			rp_node.add_child(body)
+		var sq_idx := (_remote_players.size() + 1) % 4
+		var rig := Operator3PRigScript.new()
+		rig.name = "Operator3PRig"
+		rig.setup(sq_idx, 1, true)
+		rp_node.add_child(rig)
 		var init_lvl := int(st.get("lvl", 1))
 		var init_name := str(st.get("display_name", "@" + uname))
-		var lbl := _make_world_label("[NV %d] %s" % [init_lvl, init_name], Vector3(0.0, 2.12, 0.0), Color("#4ade80"))
-		rp_node.add_child(lbl)
-		var hp_lbl := _make_world_label("██████████ 100", Vector3(0.0, 1.94, 0.0), Color("#22c55e"))
-		hp_lbl.font_size = 22
-		hp_lbl.outline_size = 6
-		rp_node.add_child(hp_lbl)
-		var rev_lbl := _make_world_label("+", Vector3(0.0, 2.52, 0.0), Color("#ef4444"))
-		rev_lbl.font_size = 86
-		rev_lbl.outline_size = 14
-		rev_lbl.no_depth_test = true
-		rev_lbl.visible = false
-		rp_node.add_child(rev_lbl)
 		add_child(rp_node)
 		rp_node.reset_physics_interpolation()
 		_remote_players[uname] = {
-			"node": rp_node, "anim": anim_p, "ual_skel": ual_skel, "dusk_skel": dusk_skel, "label": lbl, "hp_label": hp_lbl, "rev_label": rev_lbl, "wep_mount": wep_mount, "wep_sig": "",
-			"target_pos": pos, "target_yaw": yaw,
+			"node": rp_node, "rig": rig, "wep_sig": "",
+			"target_pos": pos, "target_yaw": yaw, "pitch": 0.0, "vel": Vector3.ZERO, "flags": 8,
 			"spd": 0.0, "on_floor": true, "downed": false, "hp": 100, "max_hp": 100, "wep": "pistol", "skin": "standard", "lvl": init_lvl, "display_name": init_name,
 		}
 	var rp: Dictionary = _remote_players[uname]
 	rp["target_pos"] = pos
 	rp["target_yaw"] = yaw
+	rp["pitch"] = float(st.get("pitch", 0.0))
+	rp["vel"] = Vector3(float(st.get("vx", 0.0)), 0.0, float(st.get("vz", 0.0)))
+	var on_flr_v := bool(st.get("on_floor", true))
+	var downed_v := bool(st.get("downed", false))
+	rp["flags"] = int(st.get("flags", (8 if on_flr_v else 0) | (16 if downed_v else 0)))
 	rp["spd"] = float(st.get("spd", 0.0))
-	rp["on_floor"] = bool(st.get("on_floor", true))
-	rp["downed"] = bool(st.get("downed", false))
+	rp["on_floor"] = on_flr_v
+	rp["downed"] = downed_v
 	rp["hp"] = int(st.get("hp", rp.get("hp", 100)))
 	rp["max_hp"] = maxi(1, int(st.get("max_hp", rp.get("max_hp", 100))))
 	var new_wep := str(st.get("wep", "pistol"))
@@ -3305,7 +3200,9 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 	var wsig := "%s|%s" % [new_wep, new_skin]
 	if str(rp.get("wep_sig", "")) != wsig:
 		rp["wep_sig"] = wsig
-		_rebuild_remote_weapon(rp, new_wep, new_skin)
+		var rig_r := rp.get("rig", null) as Operator3PRigScript
+		if is_instance_valid(rig_r):
+			rig_r.set_weapon(new_wep, new_skin, 1)
 	rp["pts"] = int(st.get("pts", rp.get("pts", 0)))
 	rp["kills"] = int(st.get("kills", rp.get("kills", 0)))
 	rp["downs"] = int(st.get("downs", rp.get("downs", 0)))
@@ -3369,6 +3266,11 @@ func _disable_node_shadows(n: Node) -> void:
 func _on_net_peer_shot(uname: String, data: Dictionary) -> void:
 	if uname == MarketService.get_username():
 		return
+	if _remote_players.has(uname):
+		var rp_s: Dictionary = _remote_players[uname]
+		var rig_s := rp_s.get("rig", null) as Operator3PRigScript
+		if is_instance_valid(rig_s):
+			rig_s.trigger_fire()
 	var f_arr: Array = data.get("from", [0, 1.4, 0])
 	var t_arr: Array = data.get("to", f_arr)
 	var fpos := Vector3(float(f_arr[0]), float(f_arr[1]), float(f_arr[2]))
