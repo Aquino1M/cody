@@ -3145,6 +3145,43 @@ func _on_net_peer_state(uname: String, st: Dictionary) -> void:
 			body_inst = UAL1_AVATAR_SCENE.instantiate()
 			body_inst.rotation.y = PI
 			_style_remote_avatar(body_inst)
+			var dusk_op_p := "res://assets/models/characters/duskline_operator.glb"
+			if ResourceLoader.exists(dusk_op_p):
+				var rms: Array = []
+				_collect_meshes_recursive(body_inst, rms)
+				for rm in rms:
+					if rm is MeshInstance3D:
+						(rm as MeshInstance3D).visible = false
+				var dop_sc := ResourceLoader.load(dusk_op_p) as PackedScene
+				if dop_sc != null:
+					var dop := dop_sc.instantiate() as Node3D
+					dop.name = "DusklineRemoteOperator"
+					var dmat := StandardMaterial3D.new()
+					var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
+					if da is Texture2D:
+						dmat.albedo_texture = da
+					var dn := ResourceLoader.load("res://assets/models/characters/duskline_soldier_normal.webp")
+					if dn is Texture2D:
+						dmat.normal_enabled = true
+						dmat.normal_texture = dn
+					var do_t := ResourceLoader.load("res://assets/models/characters/duskline_soldier_orm.webp")
+					if do_t is Texture2D:
+						dmat.ao_enabled = true
+						dmat.ao_texture = do_t
+						dmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+						dmat.roughness_texture = do_t
+						dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+						dmat.metallic_texture = do_t
+						dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+					dmat.roughness = 0.82
+					dmat.metallic = 0.25
+					var dms: Array = []
+					_collect_meshes_recursive(dop, dms)
+					for dm in dms:
+						if dm is MeshInstance3D:
+							(dm as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							(dm as MeshInstance3D).material_override = dmat
+					body_inst.add_child(dop)
 			rp_node.add_child(body_inst)
 			anim_p = body_inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 			var sk := _find_skeleton_recursive(body_inst)

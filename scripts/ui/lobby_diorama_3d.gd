@@ -358,12 +358,48 @@ func _build_hero_operator() -> void:
 	_visor_mat = _make_pbr_mat(Color("#0a2e38"), "", 0.18, 0.65, 1.0, Color("#22d3ee"), 1.15)
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(_hero_root, meshes)
+	var dusk_op_path := "res://assets/models/characters/duskline_operator.glb"
+	var has_dusk_op := ResourceLoader.exists(dusk_op_path)
 	for m in meshes:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if has_dusk_op:
+			m.visible = false
+			continue
 		if m.mesh == null:
 			continue
 		for s in m.mesh.get_surface_count():
 			m.set_surface_override_material(s, gear_mat if s > 0 else suit_mat)
+	if has_dusk_op:
+		var dop_sc := ResourceLoader.load(dusk_op_path) as PackedScene
+		if dop_sc != null:
+			var dop := dop_sc.instantiate() as Node3D
+			dop.name = "DusklineHeroOperator"
+			dop.rotation.y = PI
+			var dmat := StandardMaterial3D.new()
+			var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
+			if da is Texture2D:
+				dmat.albedo_texture = da
+			var dn := ResourceLoader.load("res://assets/models/characters/duskline_soldier_normal.webp")
+			if dn is Texture2D:
+				dmat.normal_enabled = true
+				dmat.normal_texture = dn
+			var do_t := ResourceLoader.load("res://assets/models/characters/duskline_soldier_orm.webp")
+			if do_t is Texture2D:
+				dmat.ao_enabled = true
+				dmat.ao_texture = do_t
+				dmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				dmat.roughness_texture = do_t
+				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				dmat.metallic_texture = do_t
+				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			dmat.roughness = 0.80
+			dmat.metallic = 0.28
+			var dms: Array[MeshInstance3D] = []
+			_collect_meshes(dop, dms)
+			for dm in dms:
+				dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				dm.material_override = dmat
+			_hero_root.add_child(dop)
 
 	_hero_anim = _find_anim_player(_hero_root)
 	if _hero_anim != null:
@@ -380,13 +416,14 @@ func _build_hero_operator() -> void:
 
 	var sk := _find_skeleton(_hero_root)
 	if sk != null:
-		# Form-fitting Tactical Domed Helmet + Sleek NVG Visor + Plate Carrier & Rounded Pauldrons
-		_attach_bone_part(sk, "Head", Vector3(0.126, 0.23, 0.126), Vector3(0.0, 0.150, -0.008), Vector3(-8.0, 0.0, 0.0), armor_mat, "sphere", Vector3(1.0, 0.98, 1.12))
-		_attach_bone_part(sk, "Head", Vector3(0.115, 0.028, 0.036), Vector3(0.0, 0.095, 0.092), Vector3(4.0, 0.0, 0.0), _visor_mat)
-		_attach_bone_part(sk, "spine_03", Vector3(0.255, 0.22, 0.215), Vector3(0.0, 0.045, 0.014), Vector3.ZERO, armor_mat)
-		_attach_bone_part(sk, "spine_03", Vector3(0.19, 0.075, 0.042), Vector3(0.0, -0.025, 0.120), Vector3.ZERO, gear_mat)
-		_attach_bone_part(sk, "upperarm_r", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
-		_attach_bone_part(sk, "upperarm_l", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
+		if not has_dusk_op:
+			# Form-fitting Tactical Domed Helmet + Sleek NVG Visor + Plate Carrier & Rounded Pauldrons
+			_attach_bone_part(sk, "Head", Vector3(0.126, 0.23, 0.126), Vector3(0.0, 0.150, -0.008), Vector3(-8.0, 0.0, 0.0), armor_mat, "sphere", Vector3(1.0, 0.98, 1.12))
+			_attach_bone_part(sk, "Head", Vector3(0.115, 0.028, 0.036), Vector3(0.0, 0.095, 0.092), Vector3(4.0, 0.0, 0.0), _visor_mat)
+			_attach_bone_part(sk, "spine_03", Vector3(0.255, 0.22, 0.215), Vector3(0.0, 0.045, 0.014), Vector3.ZERO, armor_mat)
+			_attach_bone_part(sk, "spine_03", Vector3(0.19, 0.075, 0.042), Vector3(0.0, -0.025, 0.120), Vector3.ZERO, gear_mat)
+			_attach_bone_part(sk, "upperarm_r", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
+			_attach_bone_part(sk, "upperarm_l", Vector3(0.066, 0.095, 0.066), Vector3(0.0, 0.055, 0.0), Vector3.ZERO, armor_mat, "cyl")
 		if sk.find_bone("hand_r") >= 0:
 			var att := BoneAttachment3D.new()
 			att.name = "HeroRightHand"

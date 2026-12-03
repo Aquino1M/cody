@@ -625,6 +625,41 @@ func _setup_vignettes() -> void:
 	add_child(_blood_vignette)
 	move_child(_blood_vignette, blood_flash.get_index() + 1)
 
+	# Duskline Sprint / Slide / Fast-Movement Radial Motion Blur (WebGL2-safe 6-tap peripheral streak)
+	var mb_rect := ColorRect.new()
+	mb_rect.name = "DusklineMotionBlur"
+	mb_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mb_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mb_sh := Shader.new()
+	mb_sh.code = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform float u_strength = 0.0;
+void fragment() {
+	if (u_strength <= 0.001) {
+		discard;
+	}
+	vec2 uv = SCREEN_UV;
+	vec2 dir = uv - vec2(0.5);
+	float dist = length(dir);
+	float mask = smoothstep(0.18, 0.88, dist) * u_strength;
+	vec2 step_uv = dir * mask * 0.022;
+	vec4 col = texture(screen_tex, uv) * 0.28;
+	col += texture(screen_tex, uv - step_uv * 0.4) * 0.22;
+	col += texture(screen_tex, uv - step_uv * 0.8) * 0.18;
+	col += texture(screen_tex, uv - step_uv * 1.2) * 0.14;
+	col += texture(screen_tex, uv - step_uv * 1.6) * 0.10;
+	col += texture(screen_tex, uv - step_uv * 2.0) * 0.08;
+	COLOR = vec4(col.rgb, clamp(mask * 1.35, 0.0, 0.88));
+}
+"""
+	var mb_mat := ShaderMaterial.new()
+	mb_mat.shader = mb_sh
+	mb_rect.material = mb_mat
+	add_child(mb_rect)
+	move_child(mb_rect, blood_flash.get_index())
+	set_meta("motion_blur_mat", mb_mat)
+
 	var agrad := Gradient.new()
 	agrad.offsets = PackedFloat32Array([0.0, 0.56, 1.0])
 	agrad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.92)])
@@ -1695,6 +1730,9 @@ func _update_hud_sway(dt: float) -> void:
 	if not hud_sway_enabled or get_tree().paused or not is_instance_valid(_player_ref):
 		_sway_pos = _sway_pos.lerp(Vector2.ZERO, clampf(dt * 12.0, 0.0, 1.0))
 		hud_motion_root.position = _sway_pos
+		var mb_off: ShaderMaterial = get_meta("motion_blur_mat", null) as ShaderMaterial
+		if mb_off != null:
+			mb_off.set_shader_parameter("u_strength", 0.0)
 		return
 	var yaw := float(_player_ref.yaw) if "yaw" in _player_ref else 0.0
 	var pitch := float(_player_ref.pitch) if "pitch" in _player_ref else 0.0
@@ -1716,6 +1754,19 @@ func _update_hud_sway(dt: float) -> void:
 	_sway_pos = _sway_pos.lerp(target, clampf(dt * 12.0, 0.0, 1.0))
 	_sway_pos = _sway_pos.lerp(Vector2.ZERO, clampf(dt * 4.5, 0.0, 1.0))
 	hud_motion_root.position = _sway_pos
+	var mb_mat: ShaderMaterial = get_meta("motion_blur_mat", null) as ShaderMaterial
+	if mb_mat != null and is_instance_valid(_player_ref):
+		var hspd := Vector2(_player_ref.velocity.x, _player_ref.velocity.z).length() if "velocity" in _player_ref else 0.0
+		var spr_b := float(_player_ref.get("sprint_blend")) if "sprint_blend" in _player_ref else 0.0
+		var sld_b := float(_player_ref.get("_slide_blend")) if "_slide_blend" in _player_ref else 0.0
+		var ads_b := float(_player_ref.get("_ads_blend")) if "_ads_blend" in _player_ref else 0.0
+		var walk_m := clampf((hspd - 1.2) / 5.5, 0.0, 1.0) * 0.22
+		var turn_m := clampf(absf(dyaw) * 9.0, 0.0, 0.35)
+		var blur_tgt := clampf((walk_m + spr_b * 0.58 + sld_b * 0.88 + turn_m) * (1.0 - ads_b * 0.95), 0.0, 1.0)
+		var cur_b: float = float(get_meta("motion_blur_val", 0.0))
+		var next_b := lerpf(cur_b, blur_tgt, clampf(dt * 12.0, 0.0, 1.0))
+		set_meta("motion_blur_val", next_b)
+		mb_mat.set_shader_parameter("u_strength", next_b)
 
 func _refresh_player(player: Node) -> void:
 	var cur_hp := float(player.hp)

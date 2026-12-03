@@ -78,11 +78,15 @@ var _optic_lens_mi: MeshInstance3D = null
 var _optic_shader_mat: ShaderMaterial = null
 var _dusk_sight_red_nodes: Array[Node3D] = []
 var _dusk_sight_holo_nodes: Array[Node3D] = []
+var _dusk_magnifier_nodes: Array[Node3D] = []
 var _dusk_red_glass_mi: MeshInstance3D = null
 var _dusk_holo_glass_mi: MeshInstance3D = null
+var _dusk_mag_lens_mi: MeshInstance3D = null
 var _dusk_root: Node3D = null
 var _has_cur_optic_local: bool = false
 var _cur_optic_local: Vector3 = Vector3(0.0, 0.12, -0.11)
+var _cur_optic_eye_dist: float = 0.115
+var _cur_magnified: bool = false
 # Duskline camera springs (recoilPitch, recoilYaw, landDip, roll) & progressive burst/ADS state
 var _cam_rec_p: float = 0.0
 var _cam_rec_pv: float = 0.0
@@ -819,7 +823,7 @@ func _physics_process(delta: float) -> void:
 
 	var base_fov: float = float(GameData.save_data["fov"])
 	var w_data: Dictionary = GameData.WEAPONS[current_weapon]
-	var ads_fov := minf(float(w_data["ads_fov"]), base_fov * 0.80)
+	var ads_fov := 26.0 if _cur_magnified else minf(float(w_data["ads_fov"]), base_fov * 0.80)
 	var target_fov := lerpf(base_fov * (1.13 if sliding else (1.09 if sprinting else 1.0)), ads_fov, _ads_blend)
 	var fov_spd := 14.0 if (str(w_data.get("type", "")) == "sniper" and aiming) else 11.0
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_spd, 0.0, 1.0))
@@ -953,7 +957,7 @@ func _physics_process(delta: float) -> void:
 	var spec: Dictionary = WEAPON_SPECS.get(current_weapon, WEAPON_SPECS["rifle"])
 	var hip_v: Vector3 = spec["hip"]
 	var hip_rot_rad: Vector3 = spec["rot"] * (PI / 180.0)
-	var ads_v := Vector3(-_cur_optic_local.x, -_cur_optic_local.y, -_cur_optic_local.z - 0.19) if _has_cur_optic_local else Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
+	var ads_v := Vector3(-_cur_optic_local.x, -_cur_optic_local.y, -_cur_optic_local.z - _cur_optic_eye_dist) if _has_cur_optic_local else Vector3(0.0, -(_cur_sight_above_grip + 0.008), float(spec["ads_z"]))
 	var lean_d := _lean_lag_x - _lean_x
 	var sway_damp := 1.0 - _ads_blend * 0.78
 	var wall_o := _wall_pullback * (1.0 - _ads_blend)
@@ -2202,10 +2206,13 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	var is_pap := bool(pack_a_punched.get(current_weapon, false))
 	_dusk_sight_red_nodes.clear()
 	_dusk_sight_holo_nodes.clear()
+	_dusk_magnifier_nodes.clear()
 	_dusk_red_glass_mi = null
 	_dusk_holo_glass_mi = null
+	_dusk_mag_lens_mi = null
 	_dusk_root = null
 	_has_cur_optic_local = false
+	_cur_magnified = false
 	_part_bolt = null
 	_part_charge = null
 	_part_mag = null
@@ -2218,8 +2225,11 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 		_dusk_root = root
 		for dm in meshes:
 			var dmn := dm.name.to_lower()
-			if dmn == "magnifier" or dmn == "mag_lens":
-				dm.visible = false
+			if dmn == "magnifier":
+				_dusk_magnifier_nodes.append(dm)
+			elif dmn == "mag_lens":
+				_dusk_magnifier_nodes.append(dm)
+				_dusk_mag_lens_mi = dm
 			elif dmn == "sight_red":
 				_dusk_sight_red_nodes.append(dm)
 			elif dmn == "red_glass":
@@ -2352,16 +2362,21 @@ func _add_sight_part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, ro
 	return mi
 
 func _sync_duskline_built_in_optics(is_pap: bool) -> float:
-	var use_holo := (_sight_mode >= 1) and is_instance_valid(_dusk_holo_glass_mi)
+	var use_mag := (_sight_mode == 2) and is_instance_valid(_dusk_mag_lens_mi)
+	var use_holo := (_sight_mode >= 1) and (not use_mag) and is_instance_valid(_dusk_holo_glass_mi)
+	_cur_magnified = use_mag
 	for rn in _dusk_sight_red_nodes:
 		if is_instance_valid(rn):
-			rn.visible = not use_holo
+			rn.visible = (not use_holo) or use_mag
 	for hn in _dusk_sight_holo_nodes:
 		if is_instance_valid(hn):
 			hn.visible = use_holo
-	var active_glass: MeshInstance3D = _dusk_holo_glass_mi if use_holo else _dusk_red_glass_mi
+	for mn in _dusk_magnifier_nodes:
+		if is_instance_valid(mn):
+			mn.visible = use_mag
+	var active_glass: MeshInstance3D = _dusk_mag_lens_mi if use_mag else (_dusk_holo_glass_mi if use_holo else _dusk_red_glass_mi)
 	if is_instance_valid(active_glass):
-		var optic_col := Color("#e879f9") if is_pap else _get_sight_mode_color()
+		var optic_col := Color("#e879f9") if is_pap else (Color("#ff1828") if use_mag else _get_sight_mode_color())
 		_optic_shader_mat = _build_duskline_optic_material(optic_col, 1.0 if use_holo else 0.0)
 		active_glass.material_override = _optic_shader_mat
 		_optic_lens_mi = active_glass
@@ -2369,6 +2384,7 @@ func _sync_duskline_built_in_optics(is_pap: bool) -> float:
 			var rel := _dusk_root.transform * _rel_transform_to(active_glass, _dusk_root)
 			var c_local := rel * active_glass.mesh.get_aabb().get_center()
 			_cur_optic_local = c_local
+			_cur_optic_eye_dist = 0.085 if use_mag else 0.115
 			_has_cur_optic_local = true
 			return clampf(c_local.y, 0.06, 0.24)
 	_has_cur_optic_local = false
@@ -2660,7 +2676,7 @@ void fragment() {
 func _cycle_sight_mode() -> void:
 	_sight_mode = (_sight_mode + 1) % 3
 	_ensure_sight_materials()
-	var mode_names := ["RED DOT ÓPTICO", "HOLO EOTECH", "HOLO TÁTICO VERDE"]
+	var mode_names := ["1X RED DOT ÓPTICO", "1X HOLO EOTECH", "3X MAGNIFIER ÓPTICO" if is_instance_valid(_dusk_mag_lens_mi) else "1X HOLO TÁTICO VERDE"]
 	var col := _get_sight_mode_color()
 	if _s_sight_red_mat != null:
 		_s_sight_red_mat.albedo_color = col
@@ -3296,12 +3312,47 @@ func _build_third_person_body() -> void:
 
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(_tp_body, meshes)
+	var dusk_op_path := "res://assets/models/characters/duskline_operator.glb"
+	var has_dusk_op := ResourceLoader.exists(dusk_op_path)
 	for m in meshes:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if has_dusk_op:
+			m.visible = false
+			continue
 		if m.mesh == null:
 			continue
 		for s in m.mesh.get_surface_count():
 			m.set_surface_override_material(s, gear_mat if s > 0 else suit_mat)
+	if has_dusk_op:
+		var dop_sc := ResourceLoader.load(dusk_op_path) as PackedScene
+		if dop_sc != null:
+			var dop := dop_sc.instantiate() as Node3D
+			dop.name = "DusklineOperatorVisual"
+			var dmat := StandardMaterial3D.new()
+			var da := ResourceLoader.load("res://assets/models/characters/duskline_soldier_albedo.webp")
+			if da is Texture2D:
+				dmat.albedo_texture = da
+			var dn := ResourceLoader.load("res://assets/models/characters/duskline_soldier_normal.webp")
+			if dn is Texture2D:
+				dmat.normal_enabled = true
+				dmat.normal_texture = dn
+			var do_t := ResourceLoader.load("res://assets/models/characters/duskline_soldier_orm.webp")
+			if do_t is Texture2D:
+				dmat.ao_enabled = true
+				dmat.ao_texture = do_t
+				dmat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				dmat.roughness_texture = do_t
+				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				dmat.metallic_texture = do_t
+				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			dmat.roughness = 0.82
+			dmat.metallic = 0.25
+			var dms: Array[MeshInstance3D] = []
+			_collect_meshes(dop, dms)
+			for dm in dms:
+				dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				dm.material_override = dmat
+			_tp_body.add_child(dop)
 
 	_tp_anim = _find_anim_player(_tp_body)
 	if _tp_anim:
