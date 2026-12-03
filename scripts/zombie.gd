@@ -94,6 +94,8 @@ var _sep_timer: float = 0.0
 var _cached_sep: Vector3 = Vector3.ZERO
 var _stuck_timer: float = 0.0
 var _stuck_ref_pos: Vector3 = Vector3.ZERO
+var _hard_stuck_timer: float = 0.0
+var _hard_stuck_pos: Vector3 = Vector3.ZERO
 var _sidestep_dir: Vector3 = Vector3.ZERO
 var _sidestep_timer: float = 0.0
 var _groan_timer: float = 2.0
@@ -106,6 +108,7 @@ var _win_ref: Dictionary = {}
 var _win_world: Node = null
 var _win_state: String = "" # mirrored for compatibility with zombie_map_base.gd powerup check
 var _win_timer: float = 0.0
+var _win_total_elapsed: float = 0.0
 var _vault_start: Vector3 = Vector3.ZERO
 var _vault_end: Vector3 = Vector3.ZERO
 
@@ -193,6 +196,9 @@ func setup(_type_id: String, round_num: int, player_ref: Node3D) -> void:
 	_win_state = ""
 	_stuck_timer = 0.0
 	_stuck_ref_pos = global_position
+	_hard_stuck_timer = 0.0
+	_hard_stuck_pos = global_position
+	_win_total_elapsed = 0.0
 	_sidestep_timer = 0.0
 	_groan_timer = randf_range(1.5, 5.0)
 
@@ -267,6 +273,9 @@ func set_window_entry(win: Dictionary, world_ref: Node) -> void:
 	_spawn_timer = 0.20
 	_win_state = "approaching"
 	_win_timer = 0.45
+	_win_total_elapsed = 0.0
+	_hard_stuck_timer = 0.0
+	_hard_stuck_pos = global_position
 	# Temporarily disable window/world conflict while outside alcove; restored immediately on vault completion
 	collision_mask = 0
 
@@ -525,13 +534,15 @@ func _physics_process(delta: float) -> void:
 					collision_mask = CHASE_MASK
 					state = State.CHASE
 		State.APPROACH_WINDOW:
+			_win_total_elapsed += dt
 			var to_out := Vector3(_vault_start.x - global_position.x, 0.0, _vault_start.z - global_position.z)
 			var d_out := to_out.length()
-			if d_out <= 0.30:
+			if d_out <= 0.35 or _win_total_elapsed > 3.5:
 				global_position = Vector3(_vault_start.x, global_position.y, _vault_start.z)
 				state = State.TEAR_BOARDS
 				_win_state = "breaking"
 				_win_timer = 0.35
+				_win_total_elapsed = 0.0
 			else:
 				var wdir := to_out / d_out
 				_face_direction(wdir, dt, 12.0)
@@ -539,9 +550,10 @@ func _physics_process(delta: float) -> void:
 				global_position += wdir * app_spd * dt
 				_sync_move_anim(app_spd)
 		State.TEAR_BOARDS:
+			_win_total_elapsed += dt
 			var wpos: Vector3 = _win_ref.get("pos", _vault_end)
 			_face_direction(wpos - global_position, dt, 12.0)
-			if int(_win_ref.get("boards", 0)) > 0:
+			if int(_win_ref.get("boards", 0)) > 0 and _win_total_elapsed < 12.0:
 				_win_timer -= dt
 				if _win_timer <= 0.0:
 					_win_timer = 1.20
@@ -555,13 +567,18 @@ func _physics_process(delta: float) -> void:
 				state = State.VAULT_WINDOW
 				_win_state = "vaulting"
 				_win_timer = 0.0
+				_win_total_elapsed = 0.0
 				_vault_start = global_position
 		State.VAULT_WINDOW:
 			_win_timer += dt / 1.05
 			var vt := clampf(_win_timer, 0.0, 1.0)
 			# Smooth 2-phase climb onto the 0.90m window sill and vault down into the room
 			var horiz_t := smoothstep(0.0, 1.0, vt)
-			var p_lerp := _vault_start.lerp(_vault_end, horiz_t)
+			var inward_dir := Vector3(_vault_end.x - _vault_start.x, 0.0, _vault_end.z - _vault_start.z)
+			if inward_dir.length_squared() > 0.001:
+				inward_dir = inward_dir.normalized()
+			var safe_land := _vault_end + inward_dir * 0.45
+			var p_lerp := _vault_start.lerp(safe_land, horiz_t)
 			var sill_h := 0.96
 			var lift := sin(vt * PI) * sill_h
 			p_lerp.y = lerpf(_vault_start.y, _vault_end.y, horiz_t) + lift
@@ -575,15 +592,19 @@ func _physics_process(delta: float) -> void:
 					anim_player.speed_scale = 1.35
 					anim_player.play(vault_a, 0.08)
 			if vt >= 1.0:
-				global_position = _vault_end
+				global_position = safe_land
 				rotation.x = 0.0
 				_win_ref = {}
 				_win_state = ""
 				# Immediately restore full solid collision with World + Player + ZombieBody
 				collision_layer = LAYER_ZOMBIE_BODY
 				collision_mask = CHASE_MASK
+				if test_move(global_transform, Vector3.ZERO):
+					_teleport_unstuck()
 				_stuck_ref_pos = global_position
 				_stuck_timer = 0.0
+				_hard_stuck_pos = global_position
+				_hard_stuck_timer = 0.0
 				state = State.CHASE
 		State.CHASE:
 			_process_chase(dt)
@@ -680,7 +701,7 @@ func _process_chase(dt: float) -> void:
 			if to_nav.length_squared() > 0.04:
 				base_dir = to_nav.normalized()
 
-	# Anti-stuck detector (if stuck > 1.5s, re-query nav + lateral sidestep)
+	# Anti-stuck detector (if stuck > 1.5s, re-query nav + lateral sidestep; if stuck > 4.2s, teleport to clear spot)
 	_stuck_timer += dt
 	if _stuck_timer >= 1.5:
 		if global_position.distance_squared_to(_stuck_ref_pos) < 0.09:
@@ -690,6 +711,15 @@ func _process_chase(dt: float) -> void:
 			_sidestep_timer = 0.55
 		_stuck_ref_pos = global_position
 		_stuck_timer = 0.0
+
+	if global_position.distance_squared_to(_hard_stuck_pos) >= 0.20:
+		_hard_stuck_pos = global_position
+		_hard_stuck_timer = 0.0
+	else:
+		_hard_stuck_timer += dt
+		if _hard_stuck_timer >= 4.2:
+			_teleport_unstuck()
+			return
 
 	# Crowd separation force (radius < 0.85m -> prevents stacking into a single point)
 	_sep_timer -= dt
@@ -761,6 +791,66 @@ func _process_attack(dt: float) -> void:
 		attack_cooldown = 0.45
 		_attack_phase = ""
 		state = State.CHASE
+
+func _teleport_unstuck() -> void:
+	var candidates: Array[Vector3] = []
+	var world_node: Node = _win_world if is_instance_valid(_win_world) else (get_parent().get_parent() if get_parent() != null else null)
+	var ppos: Vector3 = target_player.global_position if is_instance_valid(target_player) else global_position
+	if world_node != null and "windows" in world_node:
+		for w_raw in world_node.get("windows"):
+			if typeof(w_raw) == TYPE_DICTIONARY:
+				var w: Dictionary = w_raw
+				var ip: Vector3 = w.get("in_pos", Vector3.ZERO)
+				var op: Vector3 = w.get("out_pos", ip)
+				var idir := Vector3(ip.x - op.x, 0.0, ip.z - op.z)
+				if idir.length_squared() > 0.001:
+					ip += idir.normalized() * 0.65
+				var d := ip.distance_to(ppos)
+				if d >= 5.0 and d <= 26.0:
+					candidates.append(ip)
+	var nav_map := get_world_3d().navigation_map if get_world_3d() != null else RID()
+	for ai in 8:
+		var ang := (float(ai) / 8.0) * TAU + randf_range(-0.2, 0.2)
+		var dist := randf_range(8.5, 13.5)
+		var raw_pt := ppos + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+		if nav_map.is_valid():
+			raw_pt = NavigationServer3D.map_get_closest_point(nav_map, raw_pt)
+		candidates.append(raw_pt)
+	candidates.shuffle()
+	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
+	var chosen := global_position
+	var found := false
+	for cand in candidates:
+		if cand.distance_squared_to(global_position) < 2.25:
+			continue
+		var check_pos := cand
+		if space != null:
+			var ray_q := PhysicsRayQueryParameters3D.create(cand + Vector3(0.0, 2.5, 0.0), cand + Vector3(0.0, -3.5, 0.0), LAYER_WORLD)
+			var hit := space.intersect_ray(ray_q)
+			if hit.is_empty():
+				continue
+			check_pos = hit["position"] + Vector3(0.0, 0.05, 0.0)
+		var xf := Transform3D(Basis.IDENTITY, check_pos)
+		if not test_move(xf, Vector3.ZERO):
+			chosen = check_pos
+			found = true
+			break
+	if found:
+		global_position = chosen
+		velocity = Vector3.ZERO
+		rotation.x = 0.0
+		_win_ref = {}
+		_win_state = ""
+		collision_layer = LAYER_ZOMBIE_BODY
+		collision_mask = CHASE_MASK
+		state = State.CHASE
+		reset_physics_interpolation()
+		if _nav_agent != null and is_instance_valid(target_player):
+			_nav_agent.target_position = target_player.global_position
+	_hard_stuck_pos = global_position
+	_hard_stuck_timer = 0.0
+	_stuck_ref_pos = global_position
+	_stuck_timer = 0.0
 
 func apply_damage(amount: float, is_headshot: bool, effect: String = "normal", attacker: Node = null, weapon_id: String = "") -> bool:
 	if is_dead():
