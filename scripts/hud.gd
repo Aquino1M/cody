@@ -1815,7 +1815,7 @@ func _refresh_player(player: Node) -> void:
 				break
 		if other_id != "" and GameData.WEAPONS.has(other_id):
 			var oa: Dictionary = player.ammo.get(other_id, {"mag": 0, "reserve": 0})
-			secondary_lbl.text = "[Q] %s (%d/%d)" % [str(GameData.WEAPONS[other_id]["name"]), int(oa["mag"]), int(oa["reserve"])]
+			secondary_lbl.text = "[1/2] %s (%d/%d)" % [str(GameData.WEAPONS[other_id]["name"]), int(oa["mag"]), int(oa["reserve"])]
 			secondary_lbl.visible = true
 		else:
 			secondary_lbl.visible = false

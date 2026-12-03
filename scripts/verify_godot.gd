@@ -454,12 +454,12 @@ func _run_checks() -> void:
 		await _fail("Mouse wheel up did not swap back to pistol, current=" + player.current_weapon)
 		return
 	var ev_q := InputEventKey.new()
-	ev_q.keycode = KEY_Q
+	ev_q.keycode = KEY_X
 	ev_q.pressed = true
 	player._unhandled_input(ev_q)
 	if player.current_weapon != "rifle":
 		Input.mouse_mode = prev_mm
-		await _fail("Q swap key failed to return to rifle, current=" + player.current_weapon)
+		await _fail("X swap key failed to return to rifle, current=" + player.current_weapon)
 		return
 	var ev_1 := InputEventKey.new()
 	ev_1.keycode = KEY_1

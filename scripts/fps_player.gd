@@ -490,7 +490,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ek.keycode == KEY_2:
 			equip_slot(1)
 			return
-		elif ek.keycode == KEY_Q:
+		elif ek.keycode == KEY_X:
 			swap_weapon()
 			return
 		elif ek.keycode == KEY_V:
@@ -745,12 +745,13 @@ func _physics_process(delta: float) -> void:
 	if aiming and _prev_ads_blend < 0.86 and _ads_blend >= 0.86:
 		_seat_vel += 1.05 # Duskline tactile shoulder-seat impulse when optic locks on eye
 
-	# Duskline Tactical Lean (Z = Left, X = Right) with wall-clip guard + harmonic spring
+	# Duskline Tactical Lean (Q = Left, E = Right) with wall-clip guard + harmonic spring
 	var want_lean := 0.0
 	if not ui_blocked and not sprinting and not sliding:
-		if Input.is_key_pressed(KEY_Z):
+		if Input.is_key_pressed(KEY_Q):
 			want_lean -= 1.0
-		if Input.is_key_pressed(KEY_X):
+		var reviving_now := world_ref != null and "_revive_progress" in world_ref and float(world_ref.get("_revive_progress")) > 0.0
+		if Input.is_key_pressed(KEY_E) and not reviving_now:
 			want_lean += 1.0
 	if absf(want_lean - _lean_target) > 0.5:
 		_lean_target = want_lean
