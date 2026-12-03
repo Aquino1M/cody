@@ -80,6 +80,29 @@ var _dusk_sight_red_nodes: Array[Node3D] = []
 var _dusk_sight_holo_nodes: Array[Node3D] = []
 var _dusk_red_glass_mi: MeshInstance3D = null
 var _dusk_holo_glass_mi: MeshInstance3D = null
+# Duskline camera springs (recoilPitch, recoilYaw, landDip, roll) & progressive burst/ADS state
+var _cam_rec_p: float = 0.0
+var _cam_rec_pv: float = 0.0
+var _cam_rec_y: float = 0.0
+var _cam_rec_yv: float = 0.0
+var _cam_land_x: float = 0.0
+var _cam_land_v: float = 0.0
+var _cam_roll_x: float = 0.0
+var _cam_roll_v: float = 0.0
+var _ads_t: float = 0.0
+var _air_t: float = 0.0
+var _step_accum: int = 0
+var _shots_in_burst: int = 0
+var _burst_reset_t: float = 0.0
+# Duskline real animated GLB weapon parts (bolt, charging_handle, mag, pump, trigger)
+var _part_bolt: Node3D = null
+var _part_charge: Node3D = null
+var _part_mag: Node3D = null
+var _part_pump: Node3D = null
+var _part_trigger: Node3D = null
+var _part_rest: Dictionary = {}
+var _bolt_anim: float = 0.0
+var _pump_anim: float = 0.0
 # Duskline 6-DOF damped harmonic springs (x, vel)
 var _lean_target: float = 0.0
 var _lean_x: float = 0.0
@@ -590,8 +613,11 @@ func _physics_process(delta: float) -> void:
 		_fall_vy = minf(_fall_vy, velocity.y)
 	else:
 		if not was_on_floor:
-			landing_spring = -0.11 if _fall_vy < -8.5 else -0.075
-			_land_vel += -1.85 if _fall_vy < -8.5 else -1.05
+			var imp := absf(_fall_vy)
+			landing_spring = -clampf(imp * 0.014, 0.04, 0.14)
+			_cam_land_v += -clampf(imp * 0.16, 0.25, 1.35)
+			_land_vel += -clampf(imp * 0.18, 0.35, 1.85)
+			_kick_pv += -clampf(imp * 0.08, 0.0, 0.70)
 			if _fall_vy < -8.5:
 				AudioSynth.play_land_heavy()
 				_trauma = minf(1.0, _trauma + 0.14)
@@ -641,8 +667,12 @@ func _physics_process(delta: float) -> void:
 	var crouch_just := (not ui_blocked) and (Input.is_action_just_pressed("crouch") or (Input.is_key_pressed(KEY_CTRL) and not crouch_held))
 	var cur_hspd := Vector2(velocity.x, velocity.z).length()
 	if crouch_just and is_on_floor() and _slide_timer <= 0.0 and _slide_cooldown <= 0.0 and (shift_held or cur_hspd > 5.0) and cur_hspd > 4.0:
-		_slide_timer = 0.68
+		_slide_timer = 0.78
 		_slide_dir = wish_dir.normalized() if wish_dir.length() > 0.1 else Vector3(-sin(yaw), 0.0, -cos(yaw)).normalized()
+		var sl_init := maxf(SPRINT_SPEED * 1.28, cur_hspd * 1.24)
+		velocity.x = _slide_dir.x * sl_init
+		velocity.z = _slide_dir.z * sl_init
+		_cam_roll_v -= 0.90 # Duskline slide camera roll kick
 		AudioSynth.play_slide()
 
 	var sliding := _slide_timer > 0.0
@@ -677,14 +707,19 @@ func _physics_process(delta: float) -> void:
 	var move_speed := (SPRINT_SPEED if sprinting else (WALK_SPEED * 0.58 if crouch_held else (WALK_SPEED * 0.72 if aiming else WALK_SPEED))) * stamin_mult * skin_spd
 
 	if sliding:
-		var sl_t := clampf(_slide_timer / 0.68, 0.0, 1.0)
-		var sl_spd := lerpf(WALK_SPEED * 0.62, SPRINT_SPEED * 1.52, pow(sl_t, 0.78)) * stamin_mult
-		velocity.x = _slide_dir.x * sl_spd
-		velocity.z = _slide_dir.z * sl_spd
+		var decay := exp(-dt * 1.9) # Duskline exact exponential slide friction decay
+		velocity.x *= decay
+		velocity.z *= decay
+		if Vector2(velocity.x, velocity.z).length() < WALK_SPEED * 0.56:
+			_slide_timer = 0.0
+			_slide_cooldown = 0.30
 	else:
-		var accel := 14.0 if is_on_floor() else 4.5
-		velocity.x = lerpf(velocity.x, wish_dir.x * move_speed, clampf(accel * dt, 0.0, 1.0))
-		velocity.z = lerpf(velocity.z, wish_dir.z * move_speed, clampf(accel * dt, 0.0, 1.0))
+		# Duskline exact exponential ground/air inertia (k=11 accel, k=13 stop, k=1.8 air, 0.82x backpedal)
+		var back_m := 0.82 if input_dir.y > 0.1 else 1.0
+		var k_damp := (11.0 if wish_dir.length_squared() > 0.01 else 13.0) if is_on_floor() else 1.8
+		var f_damp := 1.0 - exp(-k_damp * dt)
+		velocity.x = lerpf(velocity.x, wish_dir.x * move_speed * back_m, f_damp)
+		velocity.z = lerpf(velocity.z, wish_dir.z * move_speed * back_m, f_damp)
 	move_and_slide()
 
 	# Low HP Heartbeat Audio + Duskline Breath Recovery
@@ -709,18 +744,24 @@ func _physics_process(delta: float) -> void:
 				_hp_regen_tick = 0.15
 				emit_signal("stats_changed")
 
-	# Footsteps & Headbob
+	# Duskline Stride-Synced Footsteps & Headbob (step SFX lands at exact bottom of every stride)
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and horiz_speed > 0.45 and not sliding:
-		bob_phase = fmod(bob_phase + dt * (11.5 if sprinting else (5.5 if crouch_held else 7.8)), TAU * 2.0)
-		_bob_weight = lerpf(_bob_weight, clampf(horiz_speed / 5.0, 0.0, 1.0), clampf(dt * 12.0, 0.0, 1.0))
-		footstep_timer -= dt
-		if footstep_timer <= 0.0:
-			footstep_timer = 0.27 if sprinting else (0.52 if crouch_held else 0.40)
+	if is_on_floor() and horiz_speed > 0.40 and not sliding:
+		var stride_len := 1.68 if sprinting else (0.98 if crouch_held else 1.32)
+		bob_phase += (horiz_speed / stride_len) * PI * dt
+		_bob_weight = lerpf(_bob_weight, clampf(horiz_speed / WALK_SPEED, 0.0, 1.0), 1.0 - exp(-9.0 * dt))
+		var step_idx := int(floor((bob_phase + PI * 0.5) / PI))
+		if step_idx != _step_accum:
+			_step_accum = step_idx
 			var floor_surf := _detect_floor_surface()
 			AudioSynth.play_surface_step(floor_surf, sprinting, crouch_held)
 	else:
-		_bob_weight = lerpf(_bob_weight, 0.0, clampf(dt * 10.0, 0.0, 1.0))
+		_bob_weight = lerpf(_bob_weight, 0.0, 1.0 - exp(-9.0 * dt))
+	_air_t = lerpf(_air_t, clampf(-velocity.y * 0.14, -1.0, 1.0) if not is_on_floor() else 0.0, 1.0 - exp(-8.0 * dt))
+	if _burst_reset_t > 0.0:
+		_burst_reset_t -= dt
+		if _burst_reset_t <= 0.0:
+			_shots_in_burst = 0
 
 	# AAA Critically-Damped Recoil (zero rubbery rebound on sustained full-auto bursts)
 	var steps := 2 if dt > 0.025 else 1
@@ -739,10 +780,12 @@ func _physics_process(delta: float) -> void:
 	recoil_target = recoil_target.lerp(Vector2.ZERO, clampf(dt * rec_return, 0.0, 1.0))
 	recoil_current = recoil_current.lerp(recoil_target, clampf(dt * 26.0, 0.0, 1.0))
 
-	# Update FOV & Head Transform BEFORE raycasting so shots have zero frame lag
-	_prev_ads_blend = _ads_blend
-	_ads_blend = lerpf(_ads_blend, 1.0 if aiming else 0.0, clampf(dt * 14.0, 0.0, 1.0))
-	if aiming and _prev_ads_blend < 0.86 and _ads_blend >= 0.86:
+	# Update FOV & Head Transform BEFORE raycasting so shots have zero frame lag (Duskline S-curve ADS)
+	_prev_ads_blend = _ads_t
+	var ads_dur := 0.18 if aiming else 0.21
+	_ads_t = clampf(_ads_t + (dt / ads_dur if aiming else -dt / ads_dur), 0.0, 1.0)
+	_ads_blend = _ads_t * _ads_t * (3.0 - 2.0 * _ads_t)
+	if aiming and _prev_ads_blend < 0.86 and _ads_t >= 0.86:
 		_seat_vel += 1.05 # Duskline tactile shoulder-seat impulse when optic locks on eye
 
 	# Duskline Tactical Lean (Q = Left, E = Right) with wall-clip guard + harmonic spring
@@ -771,18 +814,24 @@ func _physics_process(delta: float) -> void:
 	var fov_spd := 14.0 if (str(w_data.get("type", "")) == "sniper" and aiming) else 11.0
 	camera.fov = lerpf(camera.fov, target_fov, clampf(dt * fov_spd, 0.0, 1.0))
 
+	# Duskline Camera Harmonic Springs (recoilPitch, recoilYaw, landDip, roll)
+	var crp := _step_dusk_spring(_cam_rec_p, _cam_rec_pv, 0.0, 17.0, 0.90, dt); _cam_rec_p = crp.x; _cam_rec_pv = crp.y
+	var cry := _step_dusk_spring(_cam_rec_y, _cam_rec_yv, 0.0, 17.0, 0.90, dt); _cam_rec_y = cry.x; _cam_rec_yv = cry.y
+	var cld := _step_dusk_spring(_cam_land_x, _cam_land_v, 0.0, 14.0, 0.55, dt); _cam_land_x = cld.x; _cam_land_v = cld.y
+	var crl := _step_dusk_spring(_cam_roll_x, _cam_roll_v, 0.0, 14.0, 0.50, dt); _cam_roll_x = crl.x; _cam_roll_v = crl.y
+
 	var tr_sq := _trauma * _trauma
 	var n_x := _shake_noise.get_noise_2d(_noise_t * 28.0, 0.0) if _shake_noise else 0.0
 	var n_y := _shake_noise.get_noise_2d(0.0, _noise_t * 28.0) if _shake_noise else 0.0
 	var n_z := _shake_noise.get_noise_2d(_noise_t * 22.0, _noise_t * 22.0) if _shake_noise else 0.0
 	var shake_p := n_x * tr_sq * 0.036
 	var shake_y := n_y * tr_sq * 0.036
-	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) - _lean_x * 0.155 + n_z * tr_sq * 0.030
-	head.rotation = Vector3(clampf(pitch + recoil_current.x + shake_p, -1.45, 1.45), yaw + recoil_current.y + shake_y, cam_roll)
+	var cam_roll := lerpf(strafe_tilt * 0.35, -0.135, _slide_blend) - _lean_x * 0.155 + _cam_roll_x * 0.12 + n_z * tr_sq * 0.030
+	head.rotation = Vector3(clampf(pitch + recoil_current.x + _cam_rec_p + shake_p, -1.45, 1.45), yaw + recoil_current.y + _cam_rec_y + shake_y, cam_roll)
 	landing_spring = lerpf(landing_spring, 0.0, clampf(dt * 10.0, 0.0, 1.0))
 	var head_bob_y := sin(bob_phase) * (0.045 if sprinting else 0.025) * _bob_weight
-	var target_head_y := lerpf(1.66, 0.76 if sliding else 1.02, _crouch_blend) - absf(_lean_x) * 0.06
-	_head_y_cur = lerpf(_head_y_cur, target_head_y, clampf(dt * 15.0, 0.0, 1.0))
+	var target_head_y := lerpf(1.66, 0.82 if sliding else 1.08, _crouch_blend) - absf(_lean_x) * 0.06
+	_head_y_cur = lerpf(_head_y_cur, target_head_y, 1.0 - exp(-11.0 * dt))
 	# Wall-safe lateral lean offset for head camera
 	var lean_off_x := _lean_x * 0.30
 	if absf(lean_off_x) > 0.02:
@@ -795,7 +844,7 @@ func _physics_process(delta: float) -> void:
 				var max_l := maxf(0.0, (lh["position"] as Vector3).distance_to(global_position + Vector3(0.0, _head_y_cur, 0.0)) - 0.28)
 				lean_off_x = signf(lean_off_x) * minf(absf(lean_off_x), max_l)
 	var lean_local := Basis(Vector3.UP, yaw) * Vector3(lean_off_x, 0.0, 0.0)
-	head.position = Vector3(lean_local.x, _head_y_cur + head_bob_y + landing_spring, lean_local.z)
+	head.position = Vector3(lean_local.x, _head_y_cur + head_bob_y + landing_spring + _cam_land_x * 0.14, lean_local.z)
 
 	# 4-Stage Procedural Reload & Realistic Trigger Firing (Semi-Auto vs Full-Auto)
 	_update_reload(dt)
@@ -899,8 +948,8 @@ func _physics_process(delta: float) -> void:
 	var sway_damp := 1.0 - _ads_blend * 0.78
 	var wall_o := _wall_pullback * (1.0 - _ads_blend)
 	var hip_pose := Vector3(
-		hip_v.x - 0.095 * x_spr - 0.045 * _slide_blend - 0.014 * _crouch_blend + bob_x + _lean_lag_x * 0.012 - lean_d * 0.03,
-		hip_v.y - 0.014 * x_spr - 0.038 * _slide_blend + bob_y + _land_x * 0.06 * (1.0 - _ads_blend * 0.6) - absf(_lean_lag_x) * 0.006 - 0.02 * wall_o,
+		hip_v.x - 0.095 * x_spr - 0.045 * _slide_blend - 0.014 * _crouch_blend - strafe_tilt * 0.14 * y_ads + bob_x + _lean_lag_x * 0.012 - lean_d * 0.03,
+		hip_v.y - 0.014 * x_spr - 0.038 * _slide_blend + _air_t * 0.022 * y_ads + bob_y + _land_x * 0.09 * (1.0 - _ads_blend * 0.6) - absf(_lean_lag_x) * 0.006 - 0.02 * wall_o,
 		hip_v.z + 0.035 * x_spr + 0.030 * _slide_blend + 0.11 * wall_o
 	)
 	var ads_arc := sin(_ads_blend * PI)
@@ -933,6 +982,7 @@ func _physics_process(delta: float) -> void:
 
 	if trigger_pull > 0.0:
 		trigger_pull = maxf(0.0, trigger_pull - dt * 8.0)
+	_update_duskline_weapon_parts(dt)
 
 	if hands_anim:
 		if not reloading:
@@ -1015,10 +1065,22 @@ func try_shoot() -> void:
 	var shot_trauma := 0.08 if (wtype == "shotgun" or wtype == "sniper") else (0.024 if is_pistol else 0.020)
 	_trauma = minf(1.0, _trauma + shot_trauma * (0.34 if aiming else 0.78))
 
-	# Crisp punchy tactile recoil (noticeable kick on pistols & automatics, still smooth & controllable)
+	# Duskline progressive burst recoil curve + camera spring split (34% permanent climb + 11x spring kick)
+	_shots_in_burst = mini(30, _shots_in_burst + 1)
+	_burst_reset_t = 0.28
+	var burst_ramp := 1.0 + clampf(float(_shots_in_burst - 1) * 0.075, 0.0, 0.72)
+	var cam_v := v_kick * burst_ramp * (0.62 if aiming else 1.0)
+	var cam_h := (sin(float(_shots_in_burst) * 1.15) * 0.55 + randf_range(-0.65, 0.65)) * h_kick * burst_ramp
+	pitch = clampf(pitch + cam_v * 0.34, -1.45, 1.45)
+	yaw += cam_h * 0.40
+	_cam_rec_pv += cam_v * 11.0
+	_cam_rec_yv += cam_h * 9.0
+	_bolt_anim = 1.0
+	if current_weapon == "shotgun":
+		_pump_anim = 1.0
 	var max_cam_pitch := 0.105 if is_auto else (0.145 if is_pistol else 0.120)
-	recoil_target.x = clampf(recoil_target.x + v_kick * (0.88 if is_auto else (1.05 if is_pistol else 0.78)), 0.0, max_cam_pitch)
-	recoil_target.y = clampf(recoil_target.y + randf_range(-h_kick, h_kick), -0.030, 0.030)
+	recoil_target.x = clampf(recoil_target.x + cam_v * (0.42 if is_auto else (0.58 if is_pistol else 0.48)), 0.0, max_cam_pitch)
+	recoil_target.y = clampf(recoil_target.y + cam_h * 0.45, -0.030, 0.030)
 	var max_z := 0.036 if aiming else (0.058 if is_auto else 0.068)
 	var max_rx := 0.062 if aiming else (0.110 if is_auto else 0.145)
 	recoil_pos.z = minf(recoil_pos.z + z_kick, max_z)
@@ -2132,6 +2194,12 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 	_dusk_sight_holo_nodes.clear()
 	_dusk_red_glass_mi = null
 	_dusk_holo_glass_mi = null
+	_part_bolt = null
+	_part_charge = null
+	_part_mag = null
+	_part_pump = null
+	_part_trigger = null
+	_part_rest.clear()
 	var w_cfg: Dictionary = GameData.WEAPONS.get(current_weapon, GameData.WEAPONS["rifle"])
 	var has_dusk_pbr := str(w_cfg.get("pbr_tex", "")) != ""
 	if has_dusk_pbr:
@@ -2149,6 +2217,22 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 			elif dmn == "holo_glass":
 				_dusk_sight_holo_nodes.append(dm)
 				_dusk_holo_glass_mi = dm
+			elif dmn == "bolt":
+				_part_bolt = dm
+				_part_rest["bolt"] = dm.position
+			elif dmn == "charging_handle":
+				_part_charge = dm
+				_part_rest["charge"] = dm.position
+			elif dmn == "mag":
+				_part_mag = dm
+				_part_rest["mag"] = dm.position
+				_part_rest["mag_rot"] = dm.rotation
+			elif dmn == "pump":
+				_part_pump = dm
+				_part_rest["pump"] = dm.position
+			elif dmn == "trigger":
+				_part_trigger = dm
+				_part_rest["trigger"] = dm.position
 	_apply_weapon_realism_materials(meshes, skin, skin_id, is_skin_glb or (skin_id == "standard" and model_path.ends_with(".glb")), is_pap)
 
 	# Attach calibrated 3D physical sight + Marker3D anchors (MuzzlePoint, SightPoint, RightHandAnchor, LeftHandAnchor)
@@ -2412,6 +2496,39 @@ func _step_dusk_spring(x: float, v: float, target: float, omega: float, zeta: fl
 	var nx := (f * x + dt * v + hhoo * target) * det_inv
 	var nv := (v + hoo * (target - x)) * det_inv
 	return Vector2(nx, nv)
+
+func _update_duskline_weapon_parts(dt: float) -> void:
+	_bolt_anim = maxf(0.0, _bolt_anim - dt * 16.0)
+	_pump_anim = maxf(0.0, _pump_anim - dt * 2.6)
+	var rel_p := clampf(reload_elapsed / maxf(0.18, reload_duration), 0.0, 1.0) if reloading else 0.0
+	var charge_pull := 0.0
+	if reloading and rel_p >= 0.72 and rel_p <= 0.94:
+		charge_pull = sin(((rel_p - 0.72) / 0.22) * PI)
+	if is_instance_valid(_part_bolt) and _part_rest.has("bolt"):
+		var br: Vector3 = _part_rest["bolt"]
+		var b_travel := maxf(_bolt_anim, charge_pull) * 0.055
+		_part_bolt.position = br + Vector3(0.0, 0.0, b_travel)
+	if is_instance_valid(_part_charge) and _part_rest.has("charge"):
+		var cr: Vector3 = _part_rest["charge"]
+		_part_charge.position = cr + Vector3(0.0, 0.0, charge_pull * 0.068)
+	if is_instance_valid(_part_pump) and _part_rest.has("pump"):
+		var pr: Vector3 = _part_rest["pump"]
+		var p_slide := sin(_pump_anim * PI) * 0.085
+		_part_pump.position = pr + Vector3(0.0, 0.0, p_slide)
+	if is_instance_valid(_part_trigger) and _part_rest.has("trigger"):
+		var tr: Vector3 = _part_rest["trigger"]
+		_part_trigger.position = tr + Vector3(0.0, 0.0, trigger_pull * 0.010)
+	if is_instance_valid(_part_mag) and _part_rest.has("mag"):
+		var mr: Vector3 = _part_rest["mag"]
+		var mrot: Vector3 = _part_rest.get("mag_rot", Vector3.ZERO)
+		if reloading and rel_p >= 0.16 and rel_p <= 0.66:
+			var mp := (rel_p - 0.16) / 0.50
+			var drop := sin(mp * PI)
+			_part_mag.position = mr + Vector3(-0.08 * drop, -0.30 * drop, 0.02 * drop)
+			_part_mag.rotation = mrot + Vector3(0.32 * drop, 0.0, -0.36 * drop)
+		else:
+			_part_mag.position = mr
+			_part_mag.rotation = mrot
 
 func _get_sight_mode_color() -> Color:
 	var cols := [Color("#ff1828"), Color("#ff5218"), Color("#22ff66")]
