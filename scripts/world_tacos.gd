@@ -17,6 +17,7 @@ const DEPOT9_TEX_ROOT := "res://assets/maps/depot9/tex/"
 
 var _depot_mats: Dictionary = {}
 var _depot_tex_cache: Dictionary = {}
+var _backdrop_light_mats: Dictionary = {}
 
 func _get_map_id() -> String:
 	return "tacos"
@@ -107,6 +108,17 @@ func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3
 	_depot_mats[mname] = mat
 	return mat
 
+func _get_backdrop_light_material(col: Color) -> StandardMaterial3D:
+	var key := col.to_html(false)
+	if _backdrop_light_mats.has(key):
+		return _backdrop_light_mats[key]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col * 0.42
+	m.disable_fog = false
+	_backdrop_light_mats[key] = m
+	return m
+
 func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
@@ -114,10 +126,19 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 		if mi.name == "VL__rubble" or mi.name == "VL__steel_rust":
 			mi.visible = false
 			return
+		var is_outside_backdrop := false
+		if mi.mesh != null:
+			var aabb := mi.mesh.get_aabb()
+			var wc: Vector3 = mi.transform * aabb.get_center()
+			# Playable Depot 9 yard perimeter: X in [-27.5, 27.5], Z in [-59.5, 20.5]
+			is_outside_backdrop = absf(wc.x) > 27.5 or wc.z < -59.5 or wc.z > 20.5
 		if OS.has_feature("web"):
 			var rn := mi.name
-			if "grass" in rn or "paper" in rn or "trashbag" in rn:
-				mi.visibility_range_end = 26.0
+			if is_outside_backdrop:
+				mi.visibility_range_end = 92.0
+				mi.visibility_range_end_margin = 8.0
+			elif "grass" in rn or "paper" in rn or "trashbag" in rn or "bottle" in rn or "can" in rn:
+				mi.visibility_range_end = 22.0
 				mi.visibility_range_end_margin = 4.0
 		if mi.mesh != null:
 			var raw_name := mi.name
@@ -131,7 +152,14 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 					mkey = stripped
 				elif mat_defs.has(raw_name):
 					mkey = raw_name
-				if mkey != "":
+				if is_outside_backdrop:
+					var bcol := Color("#5A4E44")
+					if mkey != "" and mat_defs[mkey] is Dictionary:
+						var c_arr: Array = (mat_defs[mkey] as Dictionary).get("color", [0.45, 0.40, 0.36])
+						if c_arr.size() >= 3:
+							bcol = Color(float(c_arr[0]), float(c_arr[1]), float(c_arr[2]))
+					mi.set_surface_override_material(s, _get_backdrop_light_material(bcol))
+				elif mkey != "":
 					mi.set_surface_override_material(s, _build_depot_material(mkey, mat_defs[mkey]))
 	for ch in n.get_children():
 		_apply_depot_materials_recursive(ch, mat_defs)
