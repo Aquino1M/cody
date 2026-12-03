@@ -1,0 +1,12 @@
+{
+  "name": "cody-zombies-electron",
+  "version": "1.0.0",
+  "description": "Hardware-accelerated Electron desktop wrapper for CODY ZOMBIES (WebGL2 60 FPS)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}

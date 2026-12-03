@@ -494,6 +494,7 @@ var save_data := {
 	"graphics_quality": 1,
 	"show_fps": true,
 	"motion_blur": true,
+	"fx_aa": true,
 	"fx_glow": true,
 	"fx_shake": true,
 	"fx_particles": true,

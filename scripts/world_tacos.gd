@@ -82,6 +82,8 @@ func _build_depot_material(mname: String, mdef: Dictionary) -> StandardMaterial3
 				mat.ao_light_affect = 0.55
 	else:
 		mat.roughness = maxf(mat.roughness, 0.72)
+		if mat.metallic < 0.15 and mat.roughness > 0.60:
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 	if flags.has("twosided"):
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -109,6 +111,11 @@ func _apply_depot_materials_recursive(n: Node, mat_defs: Dictionary) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if OS.has_feature("web"):
+			var rn := mi.name
+			if "rubble" in rn or "grass" in rn or "paper" in rn or "trashbag" in rn:
+				mi.visibility_range_end = 26.0
+				mi.visibility_range_end_margin = 4.0
 		if mi.mesh != null:
 			var raw_name := mi.name
 			var stripped := raw_name.trim_prefix("VL__").trim_prefix("LM__").trim_prefix("GL__").trim_prefix("arch_GL_")
@@ -259,15 +266,18 @@ func _build_map_environment() -> void:
 	# 6. Place AAA Duskline Tactical Gunsmith Workbench (depot9_station.glb) inside Warehouse
 	_spawn_duskline_workbench(Vector3(-7.6, 0.396, 12.6), PI)
 
-	# 7. Place 6 strategic industrial dusk OmniLights (strictly <= 7 WebGL2 budget!)
+	# 7. Place strategic industrial dusk OmniLights (2 key lights on WebGL2 for 60 FPS, 6 on Desktop)
 	var is_web := OS.has_feature("web")
-	var lscale := 1.15 if is_web else 1.0
-	_add_depot_light(Vector3(0.0, 6.2, 3.0), Color(1.0, 0.68, 0.36), 3.4 * lscale, 34.0, false)
-	_add_depot_light(Vector3(-2.5, 6.2, -10.0), Color(1.0, 0.66, 0.34), 3.2 * lscale, 34.0, false)
-	_add_depot_light(Vector3(14.6, 3.0, -6.5), Color(0.65, 0.86, 1.0), 2.5 * lscale, 22.0, true)
-	_add_depot_light(Vector3(23.2, 5.2, -8.5), Color(1.0, 0.70, 0.38), 2.8 * lscale, 28.0, true)
-	_add_depot_light(Vector3(0.0, 6.0, -34.0), Color(1.0, 0.72, 0.44), 2.6 * lscale, 42.0, false)
-	_add_depot_light(Vector3(-2.0, 5.0, -54.0), Color(1.0, 0.66, 0.34), 3.0 * lscale, 34.0, false)
+	if is_web:
+		_add_depot_light(Vector3(0.0, 6.2, -3.0), Color(1.0, 0.68, 0.36), 3.6, 38.0, false)
+		_add_depot_light(Vector3(0.0, 6.0, -36.0), Color(1.0, 0.72, 0.44), 3.0, 44.0, false)
+	else:
+		_add_depot_light(Vector3(0.0, 6.2, 3.0), Color(1.0, 0.68, 0.36), 3.4, 34.0, false)
+		_add_depot_light(Vector3(-2.5, 6.2, -10.0), Color(1.0, 0.66, 0.34), 3.2, 34.0, false)
+		_add_depot_light(Vector3(14.6, 3.0, -6.5), Color(0.65, 0.86, 1.0), 2.5, 22.0, true)
+		_add_depot_light(Vector3(23.2, 5.2, -8.5), Color(1.0, 0.70, 0.38), 2.8, 28.0, true)
+		_add_depot_light(Vector3(0.0, 6.0, -34.0), Color(1.0, 0.72, 0.44), 2.6, 42.0, false)
+		_add_depot_light(Vector3(-2.0, 5.0, -54.0), Color(1.0, 0.66, 0.34), 3.0, 34.0, false)
 
 	# 8. Spawn all 8 shootable Explosive Red Barrels from Duskline level.json
 	var barrel_pts: Array[Vector3] = []

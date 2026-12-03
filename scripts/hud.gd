@@ -1541,20 +1541,20 @@ func _update_telemetry(dt: float) -> void:
 		if OS.has_feature("web") and not get_tree().paused:
 			var vp_w := get_viewport()
 			if vp_w:
-				var cur_sc := float(GameData.save_data.get("render_scale", 0.58))
-				if cur_fps > 0 and cur_fps < 53:
+				var cur_sc := float(GameData.save_data.get("render_scale", 0.80))
+				if cur_fps > 0 and cur_fps < 48:
 					_web_low_fps_streak += 1
 					_web_high_fps_streak = 0
-					if _web_low_fps_streak >= 4 and cur_sc > 0.48:
-						cur_sc = maxf(0.72, snappedf(cur_sc - 0.04, 0.01))
+					if _web_low_fps_streak >= 2 and cur_sc > 0.60:
+						cur_sc = maxf(0.60, snappedf(cur_sc - 0.05, 0.01))
 						GameData.save_data["render_scale"] = cur_sc
 						vp_w.scaling_3d_scale = cur_sc
 						_web_low_fps_streak = 0
-				elif cur_fps >= 59:
+				elif cur_fps >= 58:
 					_web_high_fps_streak += 1
 					_web_low_fps_streak = 0
-					if _web_high_fps_streak >= 10 and cur_sc < 0.62:
-						cur_sc = minf(0.95, snappedf(cur_sc + 0.03, 0.01))
+					if _web_high_fps_streak >= 8 and cur_sc < 0.92:
+						cur_sc = minf(0.92, snappedf(cur_sc + 0.03, 0.01))
 						GameData.save_data["render_scale"] = cur_sc
 						vp_w.scaling_3d_scale = cur_sc
 						_web_high_fps_streak = 0
@@ -1838,14 +1838,14 @@ func _update_hud_sway(dt: float) -> void:
 		_sway_pos = _sway_pos.lerp(Vector2.ZERO, clampf(dt * 16.0, 0.0, 1.0))
 		hud_motion_root.position = _sway_pos
 
-	if is_instance_valid(mb_rect):
-		mb_rect.visible = mb_on
 	if mb_mat != null:
 		if not mb_on:
 			set_meta("motion_blur_val", 0.0)
 			set_meta("motion_blur_turn", Vector2.ZERO)
 			mb_mat.set_shader_parameter("u_strength", 0.0)
 			mb_mat.set_shader_parameter("u_turn", Vector2.ZERO)
+			if is_instance_valid(mb_rect):
+				mb_rect.visible = false
 			return
 		var hspd := Vector2(_player_ref.velocity.x, _player_ref.velocity.z).length() if "velocity" in _player_ref else 0.0
 		var spr_b := float(_player_ref.get("sprint_blend")) if "sprint_blend" in _player_ref else 0.0
@@ -1868,8 +1868,12 @@ func _update_hud_sway(dt: float) -> void:
 		var next_t := cur_t.lerp(turn_tgt, clampf(dt * 16.0, 0.0, 1.0))
 		set_meta("motion_blur_val", next_b)
 		set_meta("motion_blur_turn", next_t)
-		mb_mat.set_shader_parameter("u_strength", next_b)
-		mb_mat.set_shader_parameter("u_turn", next_t)
+		var active_blur := next_b > 0.015 or next_t.length() > 0.002
+		if is_instance_valid(mb_rect):
+			mb_rect.visible = active_blur
+		if active_blur:
+			mb_mat.set_shader_parameter("u_strength", next_b)
+			mb_mat.set_shader_parameter("u_turn", next_t)
 
 func _refresh_player(player: Node) -> void:
 	var cur_hp := float(player.hp)

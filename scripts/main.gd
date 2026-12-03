@@ -144,6 +144,7 @@ void fragment() {
 @onready var quality_option: OptionButton = %QualityOption
 @onready var show_fps_check: CheckButton = %ShowFpsCheck
 @onready var motion_blur_check: CheckButton = %MotionBlurCheck
+@onready var fxaa_check: CheckButton = %FxaaCheck
 @onready var glow_bloom_check: CheckButton = %GlowBloomCheck
 @onready var screen_shake_check: CheckButton = %ScreenShakeCheck
 @onready var particles_check: CheckButton = %ParticlesCheck
@@ -2508,6 +2509,7 @@ func _sync_settings_widgets() -> void:
 	quality_option.disabled = OS.has_feature("web")
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
 	motion_blur_check.button_pressed = bool(GameData.save_data.get("motion_blur", true))
+	fxaa_check.button_pressed = bool(GameData.save_data.get("fx_aa", true))
 	glow_bloom_check.button_pressed = bool(GameData.save_data.get("fx_glow", true))
 	screen_shake_check.button_pressed = bool(GameData.save_data.get("fx_shake", true))
 	particles_check.button_pressed = bool(GameData.save_data.get("fx_particles", true))
@@ -2538,14 +2540,15 @@ func apply_graphics_and_audio_settings() -> void:
 		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.85)), 0.72, 1.0)
 	var vp := get_viewport()
 	if vp:
-		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.85 if is_web else 0.75)), 0.72 if is_web else 0.50, 1.0)
+		var rscale := clampf(float(GameData.save_data.get("render_scale", 0.80 if is_web else 0.75)), 0.60 if is_web else 0.50, 1.0)
 		var is_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if is_compat else Viewport.SCALING_3D_MODE_FSR
 		vp.scaling_3d_scale = rscale
 		var gq := 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
 		vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
+		var fxaa_on := bool(GameData.save_data.get("fx_aa", true))
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if fxaa_on else Viewport.SCREEN_SPACE_AA_DISABLED
 		if is_web:
-			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 			vp.use_debanding = false
 	if active_hud and is_instance_valid(active_hud):
 		active_hud.hud_sway_enabled = bool(GameData.save_data.get("fx_shake", true))
@@ -2574,6 +2577,7 @@ func _on_reset_settings_pressed() -> void:
 	quality_option.selected = 1
 	show_fps_check.button_pressed = true
 	motion_blur_check.button_pressed = true
+	fxaa_check.button_pressed = true
 	glow_bloom_check.button_pressed = true
 	screen_shake_check.button_pressed = true
 	particles_check.button_pressed = true
@@ -2599,6 +2603,7 @@ func _on_close_settings_pressed() -> void:
 	GameData.save_data["graphics_quality"] = clampi(quality_option.selected, 0, 2)
 	GameData.save_data["show_fps"] = bool(show_fps_check.button_pressed)
 	GameData.save_data["motion_blur"] = bool(motion_blur_check.button_pressed)
+	GameData.save_data["fx_aa"] = bool(fxaa_check.button_pressed)
 	GameData.save_data["fx_glow"] = bool(glow_bloom_check.button_pressed)
 	GameData.save_data["fx_shake"] = bool(screen_shake_check.button_pressed)
 	GameData.save_data["fx_particles"] = bool(particles_check.button_pressed)

@@ -863,6 +863,12 @@ layout_mode = 2
 button_pressed = true
 text = "Motion Blur Radial (Andar, Correr, Slide e Girar Rápido)"
 
+[node name="FxaaCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Anti-Serrilhamento (FXAA — Suaviza Bordas e Pixels)"
+
 [node name="GlowBloomCheck" type="CheckButton" parent="SettingsOverlay/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
