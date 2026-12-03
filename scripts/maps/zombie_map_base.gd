@@ -2300,7 +2300,9 @@ func get_nearest_interactable_prompt(p_pos: Vector3) -> String:
 				return "[E] PEGAR %s • %ds" % [wname, rem_s]
 			return "[E] CAIXA MISTERIOSA • $ 950"
 		"pap":
-			return "[E] PACK-A-PUNCH • $ 5000"
+			var cur_plvl := int(player.get_pap_level(player.current_weapon)) if (is_instance_valid(player) and player.has_method("get_pap_level")) else (1 if (is_instance_valid(player) and bool(player.pack_a_punched.get(player.current_weapon, false))) else 0)
+			var next_plvl := cur_plvl + 1
+			return "[E] PACK-A-PUNCH NV %d • $ %d" % [next_plvl, GameData.PAP_COST * next_plvl]
 		"sentry":
 			return "[E] ATIVAR TORRETA SENTINELA (60s) • $ 2500"
 		"window":
@@ -2333,8 +2335,10 @@ func get_compass_objective() -> Dictionary:
 				best_rev_name = str(uname)
 	if best_rev_name != "":
 		return {"pos": best_rev_pos, "kind": "revive", "label": "REVIVER", "color": Color("#EF4444")}
-	if is_instance_valid(pap_node) and is_instance_valid(player) and not bool(player.pack_a_punched.get(player.current_weapon, false)) and GameData.match_points >= GameData.PAP_COST:
-		return {"pos": pap_node.global_position, "kind": "pap", "label": "PAP", "color": Color("#A855F7")}
+	if is_instance_valid(pap_node) and is_instance_valid(player):
+		var cur_plvl_c := int(player.get_pap_level(player.current_weapon)) if player.has_method("get_pap_level") else (1 if bool(player.pack_a_punched.get(player.current_weapon, false)) else 0)
+		if GameData.match_points >= GameData.PAP_COST * (cur_plvl_c + 1):
+			return {"pos": pap_node.global_position, "kind": "pap", "label": "PAP NV %d" % (cur_plvl_c + 1), "color": Color("#A855F7")}
 	if is_instance_valid(mystery_box_node):
 		return {"pos": mystery_box_node.global_position, "kind": "box", "label": "CAIXA", "color": Color("#F59E0B")}
 	if is_instance_valid(pap_node):
@@ -2416,19 +2420,19 @@ func try_interact(p: CharacterBody3D) -> void:
 		"box":
 			_interact_mystery_box(p)
 		"pap":
-			if bool(p.pack_a_punched.get(p.current_weapon, false)):
-				p.emit_signal("game_message", "ARMA JÁ APRIMORADA!", Color("#c084fc"))
-				return
-			if GameData.match_points < GameData.PAP_COST:
+			var cur_lvl := int(p.get_pap_level(p.current_weapon)) if p.has_method("get_pap_level") else (1 if bool(p.pack_a_punched.get(p.current_weapon, false)) else 0)
+			var next_lvl := cur_lvl + 1
+			var pap_price := GameData.PAP_COST * next_lvl
+			if GameData.match_points < pap_price:
 				AudioSynth.play_purchase(false)
-				p.emit_signal("game_message", "PRECISA DE $ 5000 PARA PACK-A-PUNCH", Color("#f87171"))
+				p.emit_signal("game_message", "PRECISA DE $ %d PARA PACK-A-PUNCH NV %d" % [pap_price, next_lvl], Color("#f87171"))
 				return
-			GameData.match_points -= GameData.PAP_COST
-			p.pack_a_punched[p.current_weapon] = true
+			GameData.match_points -= pap_price
+			p.pack_a_punched[p.current_weapon] = next_lvl
 			p.refill_ammo(p.current_weapon)
 			p._rebuild_weapon_model()
 			AudioSynth.play_purchase(true)
-			p.emit_signal("game_message", "PACK-A-PUNCH: %s!" % str(GameData.WEAPONS[p.current_weapon]["pap_name"]), Color("#e879f9"))
+			p.emit_signal("game_message", "PACK-A-PUNCH NV %d: %s (-$ %d)!" % [next_lvl, str(GameData.WEAPONS[p.current_weapon]["pap_name"]), pap_price], Color("#e879f9"))
 			p.emit_signal("stats_changed")
 		"sentry":
 			_activate_sentry_turret(p)

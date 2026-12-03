@@ -457,15 +457,22 @@ func apply_graphics_settings() -> void:
 	_rebuild_weapon_model()
 	emit_signal("stats_changed")
 
+func get_pap_level(wep_id: String) -> int:
+	var v = pack_a_punched.get(wep_id, 0)
+	if typeof(v) == TYPE_BOOL:
+		return 1 if v else 0
+	return maxi(0, int(v))
+
 func get_weapon_stats(wep_id: String) -> Dictionary:
 	var w: Dictionary = GameData.WEAPONS[wep_id]
 	var u: Dictionary = upgrades.get(wep_id, {"damage": 0, "rate": 0, "mag": 0})
 	var sk: Dictionary = GameData.get_weapon_skin(wep_id)
-	var is_pap := bool(pack_a_punched.get(wep_id, false))
-	var pap_dmg := float(w.get("pap_damage_mult", 2.2)) if is_pap else 1.0
-	var pap_mag := float(w.get("pap_mag_mult", 1.75)) if is_pap else 1.0
-	var pap_rate := 1.18 if is_pap else 1.0
-	var pap_rel := 0.80 if is_pap else 1.0
+	var pap_lvl := get_pap_level(wep_id)
+	var is_pap := pap_lvl > 0
+	var pap_dmg := (float(w.get("pap_damage_mult", 2.2)) + float(pap_lvl - 1) * 0.85) if is_pap else 1.0
+	var pap_mag := (float(w.get("pap_mag_mult", 1.75)) + float(pap_lvl - 1) * 0.30) if is_pap else 1.0
+	var pap_rate := (1.18 + float(pap_lvl - 1) * 0.06) if is_pap else 1.0
+	var pap_rel := maxf(0.55, 0.80 - float(pap_lvl - 1) * 0.05) if is_pap else 1.0
 	var round_falloff := 1.0 if is_pap else maxf(0.40, 1.0 - float(maxi(0, GameData.match_round - 1)) * 0.075)
 	var dtap := 1.35 if bool(active_perks.get("doubleTap", false)) else 1.0
 	var sdk_dmg_m := float(ZombieSDK.get_active_mutator().get("player_dmg_mult", 1.0))
@@ -2270,8 +2277,6 @@ func _normalize_and_skin_weapon(root: Node3D, target_len: float, skin: Dictionar
 				weapon_holder.remove_child(old_m)
 				old_m.queue_free()
 		_pap_aura_node = null
-		if is_pap:
-			_attach_pap_aura(weapon_holder, muzzle_z_rel, rail_y_rel)
 		var mp := Marker3D.new()
 		mp.name = "MuzzlePoint"
 		mp.position = muzzle_local

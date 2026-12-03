@@ -1779,8 +1779,9 @@ func _refresh_player(player: Node) -> void:
 	var w: Dictionary = GameData.WEAPONS.get(wep_id, GameData.WEAPONS["pistol"])
 	var skin := GameData.get_weapon_skin(wep_id)
 	var skin_id := GameData.get_weapon_skin_id(wep_id)
-	var is_pap := bool(player.pack_a_punched.get(wep_id, false))
-	weapon_name_lbl.text = ("PAP • " + str(w["pap_name"])) if is_pap else str(w["name"])
+	var pap_lvl := int(player.get_pap_level(wep_id)) if player.has_method("get_pap_level") else (1 if bool(player.pack_a_punched.get(wep_id, false)) else 0)
+	var is_pap := pap_lvl > 0
+	weapon_name_lbl.text = ("PAP NV %d • %s" % [pap_lvl, str(w["pap_name"])]) if is_pap else str(w["name"])
 	var rar := str(skin["rarity"]) if skin_id != "standard" else str(w["rarity"])
 	rarity_lbl.text = "%s • %s" % [rar, str(skin["name"])]
 	var rar_col: Color = GameData.RARITY_COLORS.get(rar, Color("#CBD5E1"))
