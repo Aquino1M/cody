@@ -2695,6 +2695,7 @@ func _on_inv_trade_up() -> void:
 func _on_inventory_close() -> void:
 	_deactivate_gunsmith_stage()
 	inventory_overlay.visible = false
+	apply_graphics_and_audio_settings()
 	_show_main_menu()
 
 func _restore_pause_if_in_match() -> void:

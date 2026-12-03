@@ -43,7 +43,7 @@ var _last_sig: String = ""
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	stretch = true
-	stretch_shrink = 2 if OS.has_feature("web") else 1
+	stretch_shrink = 1
 	custom_minimum_size = Vector2(340, 260)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -73,10 +73,10 @@ func _build_stage() -> void:
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
 	_vp.transparent_bg = false
-	_vp.size = Vector2i(480, 300) if is_web else Vector2i(720, 480)
-	var gq := clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
-	_vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
-	_vp.scaling_3d_scale = 0.65 if is_web else 1.0
+	_vp.size = Vector2i(720, 480)
+	_vp.msaa_3d = Viewport.MSAA_2X
+	_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_vp.scaling_3d_scale = 1.0
 	_vp.positional_shadow_atlas_size = 0 if is_web else 1024
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
