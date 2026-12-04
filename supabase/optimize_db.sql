@@ -202,9 +202,9 @@ END $$;
 -- 6. Clean stale data immediately and update planner statistics
 SELECT public.cz_cleanup_stale_rooms(15);
 
-VACUUM ANALYZE public.cz_users;
-VACUUM ANALYZE public.cz_sessions;
-VACUUM ANALYZE public.cz_listings;
-VACUUM ANALYZE public.cz_transactions;
-VACUUM ANALYZE public.cz_rooms;
-VACUUM ANALYZE public.cz_leaderboard;
+ANALYZE public.cz_users;
+ANALYZE public.cz_sessions;
+ANALYZE public.cz_listings;
+ANALYZE public.cz_transactions;
+ANALYZE public.cz_rooms;
+ANALYZE public.cz_leaderboard;
