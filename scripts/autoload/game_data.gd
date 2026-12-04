@@ -402,14 +402,14 @@ static var MAPS := {
 		"pap_pos": Vector3(0.0, 1.1, -51.5),
 		"armory_pos": Vector3(-7.6, 0.55, 12.2),
 		"windows": [
-			{"zone": "start", "pos": Vector3(-12.2, 0.0, -8.6), "rot_y": PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(-12.2, 0.0, -2.6), "rot_y": PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(-12.2, 0.0, 3.4), "rot_y": PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(-12.2, 0.0, 9.4), "rot_y": PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(12.2, 0.0, 4.8), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(12.2, 0.0, 10.6), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(-14.2, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
-			{"zone": "start", "pos": Vector3(5.6, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": false, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-12.2, 0.0, -8.6), "rot_y": PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-12.2, 0.0, -2.6), "rot_y": PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-12.2, 0.0, 3.4), "rot_y": PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-12.2, 0.0, 9.4), "rot_y": PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(12.2, 0.0, 4.8), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(12.2, 0.0, 10.6), "rot_y": -PI * 0.5, "depth": 0.40, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(-14.2, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": true, "wall_h": 4.20},
+			{"zone": "start", "pos": Vector3(5.6, 1.20, -57.675), "rot_y": 0.0, "depth": 0.35, "alcove": true, "wall_h": 4.20},
 		],
 		"zombie_spawns": {
 			"start": [

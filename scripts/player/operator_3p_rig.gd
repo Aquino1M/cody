@@ -151,16 +151,17 @@ func _build_animation_tree() -> void:
 	bs.blend_mode = AnimationNodeBlendSpace2D.BLEND_MODE_INTERPOLATED
 	var idle_n := AnimationNodeAnimation.new()
 	idle_n.animation = &"Idle"
-	bs.add_blend_point(idle_n, Vector2(0.0, 0.0))
+	bs.add_blend_point(idle_n, Vector2(0.0, 0.0), -1, &"idle")
 	if anim_player.has_animation("Jog_Fwd"):
 		var jog_n := AnimationNodeAnimation.new()
 		jog_n.animation = &"Jog_Fwd"
-		bs.add_blend_point(jog_n, Vector2(0.0, 1.0))
+		bs.add_blend_point(jog_n, Vector2(0.0, 1.0), -1, &"jog_fwd")
 	if anim_player.has_animation("Walk"):
-		for pt in [Vector2(0.0, -1.0), Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]:
+		var walk_pts := [Vector2(0.0, -1.0), Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(-0.7, 0.7), Vector2(0.7, 0.7)]
+		for wi in walk_pts.size():
 			var wn := AnimationNodeAnimation.new()
 			wn.animation = &"Walk"
-			bs.add_blend_point(wn, pt)
+			bs.add_blend_point(wn, walk_pts[wi], -1, StringName("walk_%d" % wi))
 	root_bt.add_node(&"Locomotion", bs, Vector2(-420, 0))
 
 	var ts := AnimationNodeTimeScale.new()

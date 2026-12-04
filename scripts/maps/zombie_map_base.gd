@@ -2035,7 +2035,7 @@ func _build_barricade_windows() -> void:
 					"light_col": lcol,
 					"fill_col": fill_col,
 				}
-			_add_window_alcove("WinAlcove_%d" % wi, Vector3(pt.x, 0.0, pt.z), yaw, wall_d, float(wc.get("wall_h", 5.0)), alc_mats)
+			_add_window_alcove("WinAlcove_%d" % wi, pt, yaw, wall_d, float(wc.get("wall_h", 5.0)), alc_mats)
 		var half_clear := maxf(wall_d * 0.5, 0.20)
 		var offset_io := half_clear + 0.90
 		var app_offset := half_clear + (3.35 if has_alc else 0.90)

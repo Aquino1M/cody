@@ -251,6 +251,7 @@ func _build_map_environment() -> void:
 			var inst := (scene as PackedScene).instantiate()
 			inst.name = "Depot9Architecture"
 			_apply_depot_materials_recursive(inst, mat_defs)
+			_carve_depot9_window_openings(inst)
 			map_geometry.add_child(inst)
 
 	# 3. Build watertight safety subfloor + all surface-tagged colliders from level.json (skipping cutouts around COD barricade windows!)
@@ -347,3 +348,189 @@ func _build_map_environment() -> void:
 			{"kind": "window", "center": 5.6, "width": 2.2},
 		]},
 	]
+
+func _carve_depot9_window_openings(arch_root: Node3D) -> void:
+	# Carve clean 2.04m x 1.62m openings in Depot9Architecture wall meshes so each
+	# barricade window reveals the deep lit 3D spawn alcove behind the boards.
+	var cutouts: Array[Dictionary] = [
+		{"axis": "x", "fixed": -12.2, "u0": -9.62, "u1": -7.58, "y0": 0.92, "y1": 2.54},
+		{"axis": "x", "fixed": -12.2, "u0": -3.62, "u1": -1.58, "y0": 0.92, "y1": 2.54},
+		{"axis": "x", "fixed": -12.2, "u0": 2.38, "u1": 4.42, "y0": 0.92, "y1": 2.54},
+		{"axis": "x", "fixed": -12.2, "u0": 8.38, "u1": 10.42, "y0": 0.92, "y1": 2.54},
+		{"axis": "x", "fixed": 12.2, "u0": 3.78, "u1": 5.82, "y0": 0.92, "y1": 2.54},
+		{"axis": "x", "fixed": 12.2, "u0": 9.58, "u1": 11.62, "y0": 0.92, "y1": 2.54},
+		{"axis": "z", "fixed": -57.675, "u0": -15.22, "u1": -13.18, "y0": 2.12, "y1": 3.74},
+		{"axis": "z", "fixed": -57.675, "u0": 4.58, "u1": 6.62, "y0": 2.12, "y1": 3.74},
+	]
+	var meshes: Array[MeshInstance3D] = []
+	_collect_depot_meshes(arch_root, meshes)
+	for mi in meshes:
+		if not (mi.mesh is ArrayMesh):
+			continue
+		var xf := _depot_rel_xf(arch_root, mi)
+		var inv_xf := xf.affine_inverse()
+		var nxf := xf.basis.inverse().transposed()
+		var inv_nxf := nxf.inverse()
+		var wb := _depot_world_aabb(mi.mesh.get_aabb(), xf)
+		var hit_cuts: Array[Dictionary] = []
+		for c in cutouts:
+			var ax: String = str(c["axis"])
+			var fx: float = float(c["fixed"])
+			var cmin := Vector3(fx - 0.55, float(c["y0"]), float(c["u0"])) if ax == "x" else Vector3(float(c["u0"]), float(c["y0"]), fx - 0.55)
+			var cmax := Vector3(fx + 0.55, float(c["y1"]), float(c["u1"])) if ax == "x" else Vector3(float(c["u1"]), float(c["y1"]), fx + 0.55)
+			var caabb := AABB(cmin, cmax - cmin)
+			if wb.intersects(caabb):
+				hit_cuts.append(c)
+		if hit_cuts.is_empty():
+			continue
+
+		var orig := mi.mesh as ArrayMesh
+		var carved := ArrayMesh.new()
+		var changed := false
+		for s in orig.get_surface_count():
+			var mat := orig.surface_get_material(s)
+			var mdt := MeshDataTool.new()
+			if mdt.create_from_surface(orig, s) != OK:
+				continue
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var surf_changed := false
+			for fi in mdt.get_face_count():
+				var poly: Array[Dictionary] = []
+				for corner in 3:
+					var vi := mdt.get_face_vertex(fi, corner)
+					poly.append({
+						"p": xf * mdt.get_vertex(vi),
+						"n": (nxf * mdt.get_vertex_normal(vi)).normalized(),
+						"uv": mdt.get_vertex_uv(vi),
+					})
+				var polys: Array = [poly]
+				for c in hit_cuts:
+					var next_polys: Array = []
+					for pl in polys:
+						var res := _subtract_cutout_from_poly(pl as Array[Dictionary], c)
+						if res.size() != 1 or res[0] != pl:
+							surf_changed = true
+						next_polys.append_array(res)
+					polys = next_polys
+					if polys.is_empty():
+						break
+				for pl in polys:
+					var p_arr := pl as Array[Dictionary]
+					if p_arr.size() < 3:
+						continue
+					for ti in range(1, p_arr.size() - 1):
+						for v_idx in [0, ti, ti + 1]:
+							var v: Dictionary = p_arr[v_idx]
+							st.set_normal((inv_nxf * (v["n"] as Vector3)).normalized())
+							st.set_uv(v["uv"] as Vector2)
+							st.add_vertex(inv_xf * (v["p"] as Vector3))
+			if surf_changed:
+				changed = true
+			var ns_idx := carved.get_surface_count()
+			st.commit(carved)
+			if carved.get_surface_count() > ns_idx and mat != null:
+				carved.surface_set_material(ns_idx, mat)
+		if changed and carved.get_surface_count() > 0:
+			mi.mesh = carved
+
+func _subtract_cutout_from_poly(poly: Array[Dictionary], c: Dictionary) -> Array:
+	var ax: String = str(c["axis"])
+	var fx: float = float(c["fixed"])
+	var u0: float = float(c["u0"])
+	var u1: float = float(c["u1"])
+	var y0: float = float(c["y0"])
+	var y1: float = float(c["y1"])
+	var min_f := fx + 100.0
+	var max_f := fx - 100.0
+	var min_u := 1e9
+	var max_u := -1e9
+	var min_y := 1e9
+	var max_y := -1e9
+	for v in poly:
+		var p: Vector3 = v["p"]
+		var fv := p.x if ax == "x" else p.z
+		var uv := p.z if ax == "x" else p.x
+		min_f = minf(min_f, fv)
+		max_f = maxf(max_f, fv)
+		min_u = minf(min_u, uv)
+		max_u = maxf(max_u, uv)
+		min_y = minf(min_y, p.y)
+		max_y = maxf(max_y, p.y)
+	if max_f < fx - 0.50 or min_f > fx + 0.50 or max_u <= u0 or min_u >= u1 or max_y <= y0 or min_y >= y1:
+		return [poly]
+
+	var kept: Array = []
+	var rem: Array[Dictionary] = poly
+	# Clip against u < u0 (keep outside), u > u1 (keep outside), y < y0 (keep outside), y > y1 (keep outside)
+	var planes := [
+		{"comp": "u", "val": u0, "keep_less": true},
+		{"comp": "u", "val": u1, "keep_less": false},
+		{"comp": "y", "val": y0, "keep_less": true},
+		{"comp": "y", "val": y1, "keep_less": false},
+	]
+	for pl in planes:
+		if rem.size() < 3:
+			break
+		var out_keep: Array[Dictionary] = []
+		var out_in: Array[Dictionary] = []
+		_split_poly_plane(rem, ax, str(pl["comp"]), float(pl["val"]), bool(pl["keep_less"]), out_keep, out_in)
+		if out_keep.size() >= 3:
+			kept.append(out_keep)
+		rem = out_in
+	return kept
+
+func _split_poly_plane(poly: Array[Dictionary], ax: String, comp: String, val: float, keep_less: bool, out_keep: Array[Dictionary], out_in: Array[Dictionary]) -> void:
+	var n := poly.size()
+	for i in n:
+		var a: Dictionary = poly[i]
+		var b: Dictionary = poly[(i + 1) % n]
+		var va := _poly_coord(a["p"] as Vector3, ax, comp)
+		var vb := _poly_coord(b["p"] as Vector3, ax, comp)
+		var da := (val - va) if keep_less else (va - val)
+		var db := (val - vb) if keep_less else (vb - val)
+		var a_keep := da >= -0.0001
+		var b_keep := db >= -0.0001
+		var a_in := da <= 0.0001
+		var b_in := db <= 0.0001
+		if a_keep:
+			out_keep.append(a)
+		if a_in:
+			out_in.append(a)
+		if (da > 0.0001 and db < -0.0001) or (da < -0.0001 and db > 0.0001):
+			var t := clampf(da / (da - db), 0.0, 1.0)
+			var mid := {
+				"p": (a["p"] as Vector3).lerp(b["p"] as Vector3, t),
+				"n": ((a["n"] as Vector3).lerp(b["n"] as Vector3, t)).normalized(),
+				"uv": (a["uv"] as Vector2).lerp(b["uv"] as Vector2, t),
+			}
+			out_keep.append(mid)
+			out_in.append(mid)
+
+func _poly_coord(p: Vector3, ax: String, comp: String) -> float:
+	if comp == "y":
+		return p.y
+	return p.z if ax == "x" else p.x
+
+func _collect_depot_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n is MeshInstance3D:
+		out.append(n as MeshInstance3D)
+	for ch in n.get_children():
+		_collect_depot_meshes(ch, out)
+
+func _depot_rel_xf(root: Node3D, node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root:
+		if cur is Node3D:
+			t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
+
+func _depot_world_aabb(local_box: AABB, xf: Transform3D) -> AABB:
+	var b := AABB(xf * local_box.position, Vector3.ZERO)
+	for xi in [0.0, 1.0]:
+		for yi in [0.0, 1.0]:
+			for zi in [0.0, 1.0]:
+				b = b.expand(xf * (local_box.position + local_box.size * Vector3(xi, yi, zi)))
+	return b
