@@ -2729,8 +2729,8 @@ func _sync_settings_widgets() -> void:
 	sens_slider.value = float(GameData.save_data.get("sensitivity", 0.0022)) * 1000.0
 	fov_slider.value = float(GameData.save_data.get("fov", 78.0))
 	upscale_slider.value = round(float(GameData.save_data.get("render_scale", 0.65 if is_web else 0.75)) * 100.0)
-	quality_option.selected = 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
-	quality_option.disabled = is_web
+	quality_option.selected = clampi(int(GameData.save_data.get("graphics_quality", 0 if is_web else 1)), 0, 2)
+	quality_option.disabled = false
 	show_fps_check.button_pressed = bool(GameData.save_data.get("show_fps", true))
 	motion_blur_check.button_pressed = bool(GameData.save_data.get("motion_blur", fx_def))
 	fxaa_check.button_pressed = bool(GameData.save_data.get("fx_aa", fx_def))
@@ -2761,7 +2761,8 @@ func apply_graphics_and_audio_settings() -> void:
 	var is_web := OS.has_feature("web")
 	var fx_def := not is_web
 	if is_web:
-		GameData.save_data["graphics_quality"] = 0
+		if not GameData.save_data.has("graphics_quality"):
+			GameData.save_data["graphics_quality"] = 0
 		GameData.save_data["render_scale"] = clampf(float(GameData.save_data.get("render_scale", 0.65)), 0.50, 1.0)
 	var vp := get_viewport()
 	if vp:
@@ -2769,7 +2770,7 @@ func apply_graphics_and_audio_settings() -> void:
 		var is_compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if is_compat else Viewport.SCALING_3D_MODE_FSR
 		vp.scaling_3d_scale = rscale
-		var gq := 0 if is_web else clampi(int(GameData.save_data.get("graphics_quality", 1)), 0, 2)
+		var gq := clampi(int(GameData.save_data.get("graphics_quality", 0 if is_web else 1)), 0, 2)
 		vp.msaa_3d = Viewport.MSAA_2X if (gq >= 2 and not is_web) else Viewport.MSAA_DISABLED
 		var fxaa_on := bool(GameData.save_data.get("fx_aa", fx_def))
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if fxaa_on else Viewport.SCREEN_SPACE_AA_DISABLED

@@ -155,7 +155,7 @@ static func _collect_static_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
 			if ch is Light3D or ch is Area3D:
 				has_dyn = true
 				break
-		if not has_dyn and mi.mesh is ArrayMesh:
+		if not has_dyn and mi.mesh is ArrayMesh and not mi.has_meta("_is_puddle"):
 			out.append(mi)
 	for ch in n.get_children():
 		_collect_static_meshes(ch, out)

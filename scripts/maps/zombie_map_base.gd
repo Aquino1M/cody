@@ -75,6 +75,7 @@ var _last_rx_tick_ms: int = 0
 var _flicker_lights: Array[Dictionary] = []
 var _explosive_barrels: Array[Dictionary] = []
 var _water_puddles: Array[Dictionary] = []
+var _puddle_nodes: Array[MeshInstance3D] = []
 var _sentry_turret: Dictionary = {}
 var _deployed_defenses: Array[Dictionary] = []
 var _place_kind: String = ""
@@ -133,9 +134,9 @@ func _ready() -> void:
 	GameData.reset_match()
 	_init_materials()
 	_build_map_environment()
-	_apply_world_atmosphere()
 	_setup_aaa_horror_details()
 	_build_map_occluders()
+	apply_graphics_quality()
 	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
 		var batch_res := MapBatchOptimizerScript.optimize_static_map(map_geometry, true)
 		_vis_optimizer.reset(int(batch_res.get("chunks", 0)))
@@ -2758,6 +2759,7 @@ func _exit_tree() -> void:
 	_flicker_lights.clear()
 	_explosive_barrels.clear()
 	_water_puddles.clear()
+	_puddle_nodes.clear()
 	_sentry_turret.clear()
 	_story_beacons.clear()
 	_dust_data.clear()
@@ -2769,7 +2771,7 @@ func _apply_world_atmosphere() -> void:
 		return
 	var env := _world_env.environment
 	var is_web := OS.has_feature("web")
-	var gq := 0 if is_web else int(GameData.save_data.get("graphics_quality", 1))
+	var gq := clampi(int(GameData.save_data.get("graphics_quality", 0 if is_web else 1)), 0, 2)
 	if is_web:
 		# Disable dynamic directional shadows on WebGL2 for maximum FPS and zero shadow-pass stalls
 		var dir_l := find_child("DirectionalLight3D", true, false) as DirectionalLight3D
@@ -2973,10 +2975,58 @@ func _update_aaa_horror_details(dt: float) -> void:
 
 func apply_graphics_quality() -> void:
 	_apply_world_atmosphere()
+	var is_web := OS.has_feature("web")
+	var gq := clampi(int(GameData.save_data.get("graphics_quality", 0 if is_web else 1)), 0, 2)
+	var perf_mode := (gq == 0)
 	if is_instance_valid(_box_sky_beam):
-		_box_sky_beam.visible = int(GameData.save_data.get("graphics_quality", 1)) >= 1
+		_box_sky_beam.visible = gq >= 1
 	if is_instance_valid(_dust_mm):
-		_dust_mm.visible = int(GameData.save_data.get("graphics_quality", 1)) >= 1 and bool(GameData.save_data.get("fx_particles", true))
+		_dust_mm.visible = gq >= 1 and bool(GameData.save_data.get("fx_particles", true))
+	# Toggle water puddle circles (off in Performance Mode, optional in Equilibrado/Qualidade)
+	for pmi in _puddle_nodes:
+		if is_instance_valid(pmi):
+			pmi.visible = not perf_mode
+	# Toggle dynamic shadows & specular/reflection glare on map lights & materials
+	var seen_mats: Dictionary = {}
+	for n in find_children("*", "Light3D", true, false):
+		var l := n as Light3D
+		if not l.has_meta("_orig_shadow"):
+			l.set_meta("_orig_shadow", l.shadow_enabled)
+		l.shadow_enabled = false if perf_mode else bool(l.get_meta("_orig_shadow"))
+	if is_instance_valid(map_geometry):
+		for n in map_geometry.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			var mats_to_tune: Array[Material] = []
+			if mi.material_override != null:
+				mats_to_tune.append(mi.material_override)
+			if mi.mesh != null:
+				for si in mi.mesh.get_surface_count():
+					var sm := mi.get_surface_override_material(si)
+					if sm == null:
+						sm = mi.mesh.surface_get_material(si)
+					if sm != null:
+						mats_to_tune.append(sm)
+			for m in mats_to_tune:
+				if m is StandardMaterial3D:
+					var mid := m.get_instance_id()
+					if seen_mats.has(mid):
+						continue
+					seen_mats[mid] = true
+					var sm := m as StandardMaterial3D
+					if sm.emission_enabled and sm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+						continue
+					if not sm.has_meta("_orig_spec"):
+						sm.set_meta("_orig_spec", sm.specular_mode)
+						sm.set_meta("_orig_rough", sm.roughness)
+						sm.set_meta("_orig_metal", sm.metallic)
+					if perf_mode:
+						sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+						sm.roughness = 1.0
+						sm.metallic = 0.0
+					else:
+						sm.specular_mode = int(sm.get_meta("_orig_spec"))
+						sm.roughness = float(sm.get_meta("_orig_rough"))
+						sm.metallic = float(sm.get_meta("_orig_metal"))
 
 func get_alive_teammate_node() -> Node3D:
 	for rp in _remote_players.values():
@@ -3490,6 +3540,8 @@ func _on_net_zombie_hit(z_idx: int, dmg: float, is_head: bool, effect: String, w
 # ─── DUSKLINE AAA SYSTEMS: EXPLOSIVE BARRELS, WATER PUDDLES & AUTOMATED SENTRY TURRET ───
 
 func is_in_water_puddle(pos: Vector3) -> bool:
+	if int(GameData.save_data.get("graphics_quality", 0 if OS.has_feature("web") else 1)) == 0:
+		return false
 	if pos.y > 0.45:
 		return false
 	for p in _water_puddles:
@@ -4254,6 +4306,7 @@ func _update_sentry_turret(dt: float) -> void:
 
 func _spawn_water_puddles(puddles: Array) -> void:
 	_water_puddles.clear()
+	_puddle_nodes.clear()
 	if puddles.is_empty():
 		return
 	var puddle_mat := StandardMaterial3D.new()
@@ -4282,7 +4335,10 @@ func _spawn_water_puddles(puddles: Array) -> void:
 			pmi.rotation.y = ry
 			pmi.scale = Vector3(rx, 1.0, rz)
 			pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pmi.set_meta("_is_puddle", true)
+			pmi.visible = int(GameData.save_data.get("graphics_quality", 0 if OS.has_feature("web") else 1)) >= 1
 			map_geometry.add_child(pmi)
+			_puddle_nodes.append(pmi)
 
 func _spawn_duskline_workbench(pos: Vector3, rot_y: float) -> void:
 	var glb_path := "res://assets/models/maps/depot9/depot9_station.glb"
