@@ -69,7 +69,8 @@ func setup(squad_index: int = 0, visual_layer: int = 1, show_nametag: bool = tru
 	if _cached_dusk_scene != null:
 		dusk_root = _cached_dusk_scene.instantiate() as Node3D
 		dusk_root.name = "PlayerModel3P"
-		dusk_root.rotation.y = PI
+		# duskline_operator.glb already faces -Z natively (Godot forward)
+		dusk_root.rotation.y = 0.0
 		add_child(dusk_root)
 		dusk_skel = _find_skeleton(dusk_root)
 		_apply_tactical_materials(dusk_root, visual_layer)
@@ -114,10 +115,9 @@ static func _ensure_shared_assets() -> void:
 			m.ao_light_affect = 0.85
 			m.roughness_texture = do_t
 			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-		# Deep olive-charcoal tint prevents washed-out clay look under bright lights
-		m.albedo_color = Color("#4B5546")
-		m.roughness = 0.88
-		m.metallic = 0.0
+		m.albedo_color = Color.WHITE
+		m.roughness = 0.78
+		m.metallic = 0.08
 		_cached_op_mat = m
 	if _cached_visor_mat == null:
 		var vm := StandardMaterial3D.new()
@@ -333,17 +333,14 @@ func set_weapon(wep_id: String, skin_id: String, visual_layer: int = 1) -> void:
 	for c in weapon_socket.get_children():
 		c.queue_free()
 
-	# Calibrated right-hand grip transform so pistol grip sits inside closed palm and barrel aims forward (-Z)
-	if _wep_type == "pistol":
-		weapon_socket.position = Vector3(-0.015, 0.048, 0.018)
-		weapon_socket.rotation_degrees = Vector3(88.0, 4.0, -4.0)
-	else:
-		weapon_socket.position = Vector3(-0.018, 0.052, 0.022)
-		weapon_socket.rotation_degrees = Vector3(88.0, 12.0, -6.0)
+	# Calibrated right-hand grip basis: maps Weapon(+X, +Y_up, -Z_barrel) -> Hand(-X, -Z_up, +Y_fingers)
+	weapon_socket.position = Vector3(0.0, 0.040, 0.005)
+	weapon_socket.transform.basis = Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(0.0, -1.0, 0.0))
 
 	var holder := Node3D.new()
 	Preview3DService.populate_weapon_node(holder, wep_id, skin_id, _wep_len)
-	holder.position = Vector3(0.0, -0.015, -_wep_len * 0.16 if _wep_type == "pistol" else -_wep_len * 0.24)
+	# Shift weapon so the pistol grip sits inside closed palm while slide/receiver clears forearm
+	holder.position = Vector3(0.0, 0.042, -0.035 if _wep_type == "pistol" else -_wep_len * 0.14)
 	for m in holder.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).layers = visual_layer
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

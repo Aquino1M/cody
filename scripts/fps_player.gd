@@ -3403,28 +3403,89 @@ static func sync_duskline_from_ual(ual_skel: Skeleton3D, dusk_skel: Skeleton3D, 
 			_pose_dusk_bone(dusk_skel, "head", _q_xyz(p_clamped * 0.25, 0.0, 0.0))
 		var aim_raise := 0.14 if aiming else 0.0
 		var kick_r := fire_kick * 0.14
+		var crouch_drop := 0.0
+		var sp_idx := dusk_skel.find_bone("spine_03")
+		var torso_pos := dusk_skel.get_bone_global_pose(sp_idx).origin if sp_idx >= 0 else Vector3(0.0, 1.05, 0.0)
+		var breath_y := sin(anim_t * 2.1) * 0.008
+		var bob_y := absf(s) * 0.022 * run_b
+		var pitch_dir := (Basis(Vector3.RIGHT, -p_clamped) * Vector3(0.0, 0.0, -1.0)).normalized()
+		var right_hand_target := Vector3.ZERO
+		var left_hand_target := Vector3.ZERO
+		var wep_fwd := pitch_dir
 		if wep_type == "pistol":
-			_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.04, 0.0, -0.05))
-			_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.76 - arm_sw + aim_raise + kick_r, -0.18, -0.34))
-			_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.42 + kick_r, 0.22, 0.0))
-			_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
-			_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.04, 0.0, 0.05))
-			_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.74 + arm_sw + aim_raise + kick_r, 0.26, 0.36))
-			_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.46 + kick_r, -0.32, 0.0))
-			_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+			# AAA Two-Handed Weaver/Isosceles Pistol Combat Stance (aims straight forward -Z)
+			var stance_fwd := Vector3(0.04, 0.0, -0.999).normalized()
+			wep_fwd = (Basis(Vector3.RIGHT, -p_clamped - kick_r * 0.65) * stance_fwd).normalized()
+			right_hand_target = torso_pos + Vector3(0.075, 0.185 + breath_y + bob_y + aim_raise * 0.18 + kick_r * 0.05, -0.35 - aim_raise * 0.12 + kick_r * 0.08) + pitch_dir * 0.04
+			left_hand_target = right_hand_target + Vector3(-0.028, -0.022, 0.024)
 		else:
-			_pose_dusk_bone(dusk_skel, "clavicle_r", _q_xyz(0.05, 0.0, -0.06))
-			_pose_dusk_bone(dusk_skel, "upperarm_r", _q_xyz(0.56 - arm_sw + aim_raise + kick_r - spr_carry * 0.35, -0.14 - spr_carry * 0.5, -0.58))
-			_pose_dusk_bone(dusk_skel, "lowerarm_r", _q_xyz(0.62 + kick_r, 0.42 + spr_carry * 0.4, 0.0))
-			_pose_dusk_bone(dusk_skel, "hand_r", _q_xyz(-0.08, 0.0, 0.0))
-			_pose_dusk_bone(dusk_skel, "clavicle_l", _q_xyz(0.05, 0.0, 0.06))
-			_pose_dusk_bone(dusk_skel, "upperarm_l", _q_xyz(0.72 + arm_sw + aim_raise + kick_r - spr_carry * 0.25, 0.28 + spr_carry * 0.4, 0.56))
-			_pose_dusk_bone(dusk_skel, "lowerarm_l", _q_xyz(0.58 + kick_r, -0.58 - spr_carry * 0.35, 0.0))
-			_pose_dusk_bone(dusk_skel, "hand_l", _q_xyz(-0.06, 0.0, 0.0))
+			# AAA Two-Handed Tactical Rifle Aim / Ready Stance
+			var stance_fwd := (Vector3(-0.22, -0.08, -0.97) if (not aiming and spr_m < 0.5) else Vector3(0.0, -0.02, -1.0)).normalized()
+			if spr_m > 0.5:
+				stance_fwd = Vector3(-0.42, 0.08, -0.90).normalized()
+			wep_fwd = (Basis(Vector3.RIGHT, -p_clamped - kick_r * 0.45) * stance_fwd).normalized()
+			right_hand_target = torso_pos + Vector3(0.095, 0.125 + breath_y + bob_y + aim_raise * 0.22 + kick_r * 0.04, -0.21 - spr_carry * 0.10 + kick_r * 0.06)
+			left_hand_target = right_hand_target + wep_fwd * 0.24 + Vector3(-0.015, 0.008, 0.0)
+		_solve_dusk_arm_ik(dusk_skel, "r", right_hand_target, torso_pos + Vector3(0.36, -0.08, 0.06), wep_fwd, 0.12)
+		_solve_dusk_arm_ik(dusk_skel, "l", left_hand_target, torso_pos + Vector3(-0.36, -0.08, 0.06), wep_fwd, -0.18)
 		var sway := sin(anim_t * 3.2) * (0.04 + 0.09 * run_b)
 		_pose_dusk_bone(dusk_skel, "antenna_1", _q_xyz(-0.08 * run_b + sway * 0.5, 0.0, sway))
 		_pose_dusk_bone(dusk_skel, "cape_1", _q_xyz(0.14 * run_b + absf(sway) * 0.4, 0.0, sway * 0.6))
 		_pose_dusk_bone(dusk_skel, "cape_2", _q_xyz(0.18 * run_b + sway * 0.5, 0.0, sway * 0.8))
+
+static func _solve_dusk_arm_ik(sk: Skeleton3D, side: String, target_pos: Vector3, pole_pos: Vector3, aim_fwd: Vector3, wrist_roll: float = 0.0) -> void:
+	var u_idx := sk.find_bone("upperarm_" + side)
+	var l_idx := sk.find_bone("lowerarm_" + side)
+	var h_idx := sk.find_bone("hand_" + side)
+	if u_idx < 0 or l_idx < 0 or h_idx < 0:
+		return
+	var shoulder := sk.get_bone_global_pose(u_idx).origin
+	var len1 := maxf(0.12, sk.get_bone_rest(l_idx).origin.length())
+	var len2 := maxf(0.12, sk.get_bone_rest(h_idx).origin.length())
+	var to_t := target_pos - shoulder
+	var raw_d := to_t.length()
+	if raw_d < 0.04:
+		return
+	var max_reach := (len1 + len2) * 0.985
+	var d := clampf(raw_d, 0.08, max_reach)
+	var dir_st := to_t / raw_d
+	var cos_a := clampf((len1 * len1 + d * d - len2 * len2) / (2.0 * len1 * d), -1.0, 1.0)
+	var sin_a := sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+	var to_pole := pole_pos - shoulder
+	var bend_n := to_pole - dir_st * to_pole.dot(dir_st)
+	if bend_n.length_squared() < 0.0001:
+		bend_n = Vector3(1.0 if side == "r" else -1.0, -0.5, 0.2)
+	bend_n = bend_n.normalized()
+	var elbow := shoulder + dir_st * (len1 * cos_a) + bend_n * (len1 * sin_a)
+
+	# Align bone +Y along segment direction using determinant=+1 orthonormal basis
+	var dir_u := (elbow - shoulder).normalized()
+	var ux := dir_u.cross(bend_n).normalized()
+	if ux.length_squared() < 0.0001:
+		ux = dir_u.cross(Vector3.UP).normalized()
+	var uz := ux.cross(dir_u).normalized()
+	var b_upper_g := Basis(ux, dir_u, uz)
+	var up_p := sk.get_bone_parent(u_idx)
+	var up_pg := sk.get_bone_global_pose(up_p).basis if up_p >= 0 else Basis.IDENTITY
+	sk.set_bone_pose_rotation(u_idx, Quaternion(up_pg.inverse() * b_upper_g).normalized())
+
+	var dir_l := (target_pos - elbow).normalized()
+	var lx := dir_l.cross(bend_n).normalized()
+	if lx.length_squared() < 0.0001:
+		lx = dir_l.cross(Vector3.UP).normalized()
+	var lz := lx.cross(dir_l).normalized()
+	var b_lower_g := Basis(lx, dir_l, lz)
+	sk.set_bone_pose_rotation(l_idx, Quaternion(b_upper_g.inverse() * b_lower_g).normalized())
+
+	# Orient hand_r/hand_l so +Y = aim_fwd (fingers forward) and -Z = UP (weapon upright!)
+	var hy := aim_fwd.normalized()
+	var up_ref := Vector3.UP
+	var hx := hy.cross(-up_ref).normalized()
+	if hx.length_squared() < 0.0001:
+		hx = Vector3.LEFT
+	var hz := hx.cross(hy).normalized()
+	var b_hand_g := Basis(hx, hy, hz) * Basis(Vector3.UP, wrist_roll)
+	sk.set_bone_pose_rotation(h_idx, Quaternion(b_lower_g.inverse() * b_hand_g).normalized())
 
 static func _pose_dusk_bone(sk: Skeleton3D, bname: String, q_char: Quaternion) -> void:
 	var idx := sk.find_bone(bname)

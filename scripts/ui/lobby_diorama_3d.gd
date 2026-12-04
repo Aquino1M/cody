@@ -64,6 +64,7 @@ var _embers_mm: MultiMeshInstance3D = null
 var _ember_data: Array[Dictionary] = []
 var _zombies: Array[Node3D] = []
 
+var _hero_wep_type: String = "pistol"
 var _time: float = 0.0
 var _base_cam_pos: Vector3 = Vector3(-0.24, 0.30, 2.38)
 var _base_look_pos: Vector3 = Vector3(0.42, -0.02, -1.65)
@@ -394,10 +395,10 @@ func _build_hero_operator() -> void:
 				dmat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				dmat.metallic_texture = do_t
 				dmat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			dmat.albedo_color = Color("#4B5546")
+			dmat.albedo_color = Color.WHITE
 			dmat.ao_light_affect = 0.85
-			dmat.roughness = 0.88
-			dmat.metallic = 0.0
+			dmat.roughness = 0.78
+			dmat.metallic = 0.08
 			var dms: Array[MeshInstance3D] = []
 			_collect_meshes(dop, dms)
 			for dm in dms:
@@ -413,7 +414,7 @@ func _build_hero_operator() -> void:
 				_hero_anim.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
 		_hero_anim.speed_scale = 0.78
 		_hero_anim.active = DisplayServer.get_name() != "headless"
-		for pref: String in ["Idle", "Pistol_Idle"]:
+		for pref: String in ["Pistol_Idle", "Idle"]:
 			if _hero_anim.has_animation(pref):
 				_hero_anim.play(pref)
 				_hero_anim.advance(0.05)
@@ -437,11 +438,12 @@ func _build_hero_operator() -> void:
 			att.bone_name = "hand_r"
 			wep_sk.add_child(att)
 			_hero_weapon_mount = Node3D.new()
-			_hero_weapon_mount.position = Vector3(0.0, 0.055, 0.025)
-			_hero_weapon_mount.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			# Exact basis mapping: Weapon(+X_right, +Y_up, -Z_barrel) -> Hand(-X, -Z_up, +Y_fingers)
+			_hero_weapon_mount.position = Vector3(0.0, 0.040, 0.005)
+			_hero_weapon_mount.transform.basis = Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(0.0, -1.0, 0.0))
 			att.add_child(_hero_weapon_mount)
 		if is_instance_valid(_hero_dusk_skel):
-			Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(sk, _hero_dusk_skel, true, 0.0, 0.0)
+			Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(sk, _hero_dusk_skel, true, 0.0, 0.0, 0.0, _hero_wep_type, true, 0.0)
 
 func _build_zombie_silhouettes() -> void:
 	if not ResourceLoader.exists(ZOMBIE_MODEL_PATH):
@@ -591,14 +593,15 @@ func refresh_equipped_weapon(preferred_weapon: String = "") -> void:
 		c.queue_free()
 	var mount_offset := Node3D.new()
 	var w_type := str(GameData.WEAPONS.get(wid, {}).get("type", "rifle"))
+	_hero_wep_type = w_type
 	var len_m := float(GameData.WEAPONS.get(wid, {}).get("length", 0.72))
 	if w_type == "pistol":
-		mount_offset.position = Vector3(0.0, -0.02, -len_m * 0.24)
-		mount_offset.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+		mount_offset.position = Vector3(0.0, 0.042, -0.035)
+		mount_offset.rotation_degrees = Vector3.ZERO
 	else:
-		# Grip aligned inside hand_r while angled gently downward/forward in tactical low-ready
-		mount_offset.position = Vector3(0.015, -0.025, -0.05)
-		mount_offset.rotation_degrees = Vector3(-30.0, -6.0, 0.0)
+		# Grip aligned inside hand_r while barrel points straight forward in combat stance
+		mount_offset.position = Vector3(0.0, 0.042, -len_m * 0.14)
+		mount_offset.rotation_degrees = Vector3.ZERO
 	_hero_weapon_mount.add_child(mount_offset)
 	var w_holder := Node3D.new()
 	mount_offset.add_child(w_holder)
@@ -658,7 +661,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_hero_root):
 		_hero_root.rotation_degrees.y = -56.0 + sin(_time * 0.55) * 4.5
 	if is_instance_valid(_hero_ual_skel) and is_instance_valid(_hero_dusk_skel):
-		Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(_hero_ual_skel, _hero_dusk_skel, true, 0.0, _time)
+		Preview3DService.FPS_SCRIPT.sync_duskline_from_ual(_hero_ual_skel, _hero_dusk_skel, true, 0.0, _time, 0.0, _hero_wep_type, true, 0.0)
 
 	# Camera breathing + smooth mouse parallax
 	var vp := get_viewport()
